@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>تجربة مسدس الليزر</title>
-<meta name="claude:search" content="A playable first-person laser tag trial in a 3D living room: turn the iPad or iPhone to look around and take steps to walk, hold a laser pistol or rifle in gloved hands, shoot practice robots that hide behind crates, reload magazines and pick new ones up from the floor. Dark game screen with an ammo counter, energy bar, aim zoom and fire button, in Arabic. Similar to AR shooter and laser tag games.">
+<meta name="claude:search" content="A playable first-person laser tag trial for kids in a 3D playroom at night: turn the iPad or iPhone to look around and take steps to walk, hold a colourful toy space laser with glowing rings, shoot practice robots that hide behind crates, reload magazines and pick new ones up from the floor. Dark game screen with an ammo counter, energy bar, aim zoom and fire button, in Arabic. Similar to AR shooter and laser tag games.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -119,7 +119,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div id="down"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><div><b>طاقتك خلصت!</b><span id="downText"></span></div></div>
   <div class="card" id="start"><div>
     <h1>تجربة مسدس الليزر</h1>
-    <p>نفس السلاح والأرقام اللي بالتطبيق: مسدس (12 طلقة، ضربته أقوى) ورشاش (30 طلقة، اضغط مطوّل عشان يرمي). المخازن تطلع على الأرض، امشِ عليها عشان تاخذها.</p>
+    <p>مسدس ليزر (12 طلقة، ضربته أقوى) ورشاش ليزر (30 طلقة، اضغط مطوّل عشان يرمي). المخازن تطلع على الأرض، امشِ عليها عشان تاخذها.</p>
     <p class="touch">لف الجهاز عشان تشوف حولك، وامشِ بخطوات حقيقية عشان تتقدم باتجاه نظرك. تقدر تمشي مكانك بعد.</p>
     <p class="touch note">أول ما تضغط ابدأ، اسمح بالحركة والاتجاه. وانتبه للي قدامك وإنت تمشي.</p>
     <p class="keys mouse">على الكمبيوتر: اسحب الشاشة عشان تلف، WASD للمشي، مسافة للإطلاق، R للتعبئة، Q للتبديل.</p>
@@ -176,11 +176,16 @@ const TEAM = ['rusher', 'hider', 'sniper'];
 // ===== Screen =====
 const $ = id => document.getElementById(id);
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
-renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+let sharpness = Math.min(1.75, devicePixelRatio || 1);
+renderer.setPixelRatio(sharpness);
 renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2a2622);
+scene.background = new THREE.Color(0x0d1024);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 60);
 camera.rotation.order = 'YXZ';
 const H_FOV = 63 * Math.PI / 180; // the iPhone camera's view across, in landscape
@@ -194,71 +199,215 @@ function resize(){
 }
 addEventListener('resize', resize);
 
-// ===== A living room =====
-scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a4a3a, 0.62));
-const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(2, 4, 3); scene.add(sun);
-const lamp = new THREE.PointLight(0xffd9a0, 0.6, 9); lamp.position.set(-2.8, 1.8, -3.6); scene.add(lamp);
+// ===== Colours, materials and shapes =====
+// The same colour at full strength, for anything that gives light (PartyMatch.vivid in the app).
+function vivid(hex){
+  const c = new THREE.Color(hex), max = Math.max(c.r, c.g, c.b), min = Math.min(c.r, c.g, c.b);
+  const s = max > 0 ? (max - min) / max : 0, want = Math.min(1, s * 1.5);
+  const f = v => s > 0 ? 1 - (max - v) / (max - min) * want : 1;
+  return new THREE.Color(f(c.r), f(c.g), f(c.b)).getHex();
+}
+const ACCENT = 0xd8697a, LASER = vivid(ACCENT), HOT = new THREE.Color(LASER).lerp(new THREE.Color(0xffffff), 0.6).getHex();
+// Screen colours to the ones light is added up in, or everything comes out pale.
+const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+const cache = {};
+const once = (key, make) => cache[key] || (cache[key] = make());
+const mat = (color, o = {}) => {
+  // Cloth, paint and paper have no shine to work out, so they take the cheaper kind of light.
+  const make = () => (o.roughness || 0.8) >= 0.85
+    ? new THREE.MeshPhongMaterial({color:lin(color), map:o.map || null, shininess:4, specular:0x0a0a0a, emissive:lin(color).multiplyScalar(o.map ? 0.16 : 0.1), emissiveMap:o.map || null})
+    : new THREE.MeshStandardMaterial(Object.assign({color:lin(color), roughness:0.8, metalness:0}, o));
+  return o.map ? make() : once('mat' + color + JSON.stringify(o), make);
+};
+// Shiny toy plastic.
+const plastic = (color, roughness = 0.32) => once('plastic' + color + roughness, () => new THREE.MeshPhysicalMaterial({color:lin(color), roughness, clearcoat:0.9, clearcoatRoughness:0.14, envMapIntensity:0.75}));
+const glowMat = color => once('glow' + color, () => new THREE.MeshBasicMaterial({color:lin(color), toneMapped:false}));
+const glass = once('glass', () => new THREE.MeshPhysicalMaterial({color:0xdff3ff, roughness:0.05, clearcoat:1, transparent:true, opacity:0.28, depthWrite:false}));
 function canvasTexture(w, h, draw, repeat){
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
   if (repeat){t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1])}
   return t;
 }
-const floorTex = canvasTexture(256, 256, (g, w, h) => {
-  g.fillStyle = '#e9e4dc'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(120,110,100,.35)'; g.lineWidth = 2;
-  for (let i = 0; i <= 2; i++){g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, h); g.moveTo(0, i * 128); g.lineTo(w, i * 128); g.stroke()}
-  for (let k = 0; k < 40; k++){g.fillStyle = `rgba(150,140,130,${Math.random() * .08})`; g.fillRect(Math.random() * w, Math.random() * h, 40, 3)}
-}, [8, 8]);
-const rugTex = canvasTexture(512, 360, (g, w, h) => {
-  g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = '#d6b884'; g.lineWidth = 10; g.strokeRect(22, 22, w - 44, h - 44);
-  g.lineWidth = 4; g.strokeRect(46, 46, w - 92, h - 92);
-  g.fillStyle = '#caa874';
-  for (let x = 70; x < w - 60; x += 34) for (let y = 70; y < h - 60; y += 34){g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill()}
-  g.beginPath(); g.ellipse(w / 2, h / 2, 90, 60, 0, 0, 7); g.lineWidth = 8; g.strokeStyle = '#e8d3a8'; g.stroke();
-});
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({color, roughness:0.8, metalness:0}, o));
-const glowMat = color => new THREE.MeshBasicMaterial({color});
-const ROOM = {minX:-4, maxX:4, minZ:-5.5, maxZ:3};
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.maxX - ROOM.minX, ROOM.maxZ - ROOM.minZ), mat(0xffffff, {map:floorTex, roughness:0.55}));
-floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, (ROOM.minZ + ROOM.maxZ) / 2); scene.add(floor);
-const rug = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.1), mat(0xffffff, {map:rugTex}));
-rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.005, -2.2); scene.add(rug);
-const solids = []; // things shots stop at
-function box(w, h, d, color, x, y, z, o){const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, o)); m.position.set(x, y, z); scene.add(m); return m}
-const wallColor = 0xf1ece4;
-[[8, 2.7, 0.1, 0, 1.35, ROOM.minZ], [8, 2.7, 0.1, 0, 1.35, ROOM.maxZ], [0.1, 2.7, 8.5, ROOM.minX, 1.35, -1.25], [0.1, 2.7, 8.5, ROOM.maxX, 1.35, -1.25]]
-  .forEach(([w, h, d, x, y, z]) => solids.push(box(w, h, d, wallColor, x, y, z)));
-box(8, 0.1, 0.12, 0xd8d0c4, 0, 0.05, ROOM.minZ + 0.06);
-const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(8, 8.5), mat(0xfaf7f2)); ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, 2.7, -1.25); scene.add(ceiling);
-// Sofa, TV, door, plant, lamp: something to hide behind and something to look at.
-const furniture = [];
-function sofa(x, z, rot){
-  const g = new THREE.Group(); const c = 0x8a7350;
-  [[2.1, 0.42, 0.85, 0, 0.21, 0], [2.1, 0.5, 0.22, 0, 0.62, 0.32], [0.22, 0.6, 0.85, -0.95, 0.3, 0], [0.22, 0.6, 0.85, 0.95, 0.3, 0]].forEach(([w, h, d, px, py, pz]) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(px, py, pz); g.add(m)});
-  [[-0.55, 0.62, 0.15, 0xe6dccb], [0.55, 0.62, 0.15, 0xcfb08a]].forEach(([px, py, pz, cc]) => {const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.14), mat(cc)); m.position.set(px, py, pz); m.rotation.x = -0.2; g.add(m)});
-  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); g.traverse(m => m.isMesh && solids.push(m));
-  furniture.push({x, z, r:0.9});
+const haloTex = canvasTexture(128, 128, (g, w) => {
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.55)'); r.addColorStop(0.6, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w)});
+function starPath(g, x, y, R, r = R * 0.48, turn = 0){
+  g.beginPath(); for (let i = 0; i < 10; i++){const a = turn - Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q)} g.closePath();
 }
-sofa(-2.3, -4.6, 0); sofa(3.4, -2.2, Math.PI / 2);
-const tv = box(1.5, 0.85, 0.05, 0x111111, 0.6, 1.45, ROOM.minZ + 0.08);
-const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.78), new THREE.MeshBasicMaterial({map:canvasTexture(256, 140, (g, w, h) => {
-  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f0a640'); gr.addColorStop(1, '#3a1d6b'); g.fillStyle = gr; g.fillRect(0, 0, w, h)})}));
-tvScreen.position.set(0.6, 1.45, ROOM.minZ + 0.11); scene.add(tvScreen);
-box(1.6, 0.4, 0.4, 0xffffff, 0.6, 0.2, ROOM.minZ + 0.25, {roughness:0.5});
-box(0.9, 2.1, 0.06, 0x6e4a2c, ROOM.minX + 0.04, 1.05, 0.6).rotation.y = Math.PI / 2;
-const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.35, 16), mat(0xffffff)); pot.position.set(-3.5, 0.18, -2.8); scene.add(pot);
-for (let i = 0; i < 9; i++){const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), mat(0x3f8a3a)); leaf.scale.set(1, 2.2, 0.35); leaf.position.set(-3.5 + Math.cos(i) * 0.15, 0.75 + (i % 3) * 0.18, -2.8 + Math.sin(i) * 0.15); leaf.rotation.set(Math.sin(i) * 0.6, i, Math.cos(i) * 0.6); scene.add(leaf)}
-const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.5, 8), mat(0x222222)); pole.position.set(-2.8, 0.75, -3.6); scene.add(pole);
-const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.3, 20, 1, true), mat(0xf3e3c4, {side:THREE.DoubleSide, emissive:0x5a4520})); shade.position.set(-2.8, 1.6, -3.6); scene.add(shade);
+const starTex = canvasTexture(128, 128, g => {g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineWidth = 14; starPath(g, 64, 66, 46); g.fill(); g.stroke()});
+const spriteMat = (tex, color, add) => once('sprite' + tex.uuid + color + add, () => new THREE.SpriteMaterial({map:tex, color:lin(color), transparent:true, depthWrite:false, toneMapped:false, blending:add ? THREE.AdditiveBlending : THREE.NormalBlending}));
+function halo(color, size, opacity = 1){const s = new THREE.Sprite(spriteMat(haloTex, color, true).clone()); s.material.opacity = opacity; s.scale.setScalar(size); return s}
 
-// ===== Practice crates (BotTuning: 3 crates, 0.72 m high) =====
+// Rounded boxes, like Meshes.box(size:cornerRadius:) in the app.
+function rbox(w, h, d, r){
+  r = Math.min(r, Math.min(w, h, d) / 2);
+  return once(['box', w, h, d, r].join(), () => {
+    if (!r) return new THREE.BoxGeometry(w, h, d);
+    const n = r > 0.012 ? 9 : 5, g = new THREE.BoxGeometry(1, 1, 1, n, n, n), p = g.attributes.position, q = g.attributes.normal, v = new THREE.Vector3(), m = new THREE.Vector3(), cut = 0.5 / n;
+    for (let i = 0; i < p.count; i++){
+      v.fromBufferAttribute(p, i); const sx = Math.sign(v.x), sy = Math.sign(v.y), sz = Math.sign(v.z);
+      m.set(v.x - sx * cut, v.y - sy * cut, v.z - sz * cut).normalize(); // the middle strip stays flat, the rest bends round the corner
+      p.setXYZ(i, sx * (w / 2 - r) + m.x * r, sy * (h / 2 - r) + m.y * r, sz * (d / 2 - r) + m.z * r); q.setXYZ(i, m.x, m.y, m.z);
+    }
+    return g;
+  });
+}
+const ball = r => once('ball' + r, () => new THREE.SphereGeometry(r, 28, 20));
+// A shape turned about the barrel's line, from [how far ahead, radius] points (Meshes.turned in the app).
+function turned(points, smooth = false){
+  return once('turned' + smooth + points.join('|'), () => {
+    const seg = 32, pos = [], nor = [], idx = [];
+    const n = points.slice(1).map(([d, r], i) => {const [d0, r0] = points[i], l = Math.hypot(d - d0, r - r0) || 1; return [(d - d0) / l, -(r - r0) / l]}); // [outward, ahead]
+    const at = (i, j) => smooth ? (() => {const a = n[Math.max(0, i - 1 + j)] || n[n.length - 1], b = n[Math.min(n.length - 1, i + j)]; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]})() : n[i];
+    for (let i = 0; i < n.length; i++){
+      const base = pos.length / 3;
+      for (let k = 0; k <= seg; k++){
+        const a = k / seg * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+        for (let j = 0; j < 2; j++){const [d, r] = points[i + j], q = at(i, j); pos.push(s * r, c * r, -d); nor.push(s * q[0], c * q[0], -q[1])}
+      }
+      for (let k = 0; k < seg; k++){const o = base + k * 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3)}
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+    return g;
+  });
+}
+const ring = (R, tube) => {const p = []; for (let i = 0; i <= 14; i++){const a = -i / 14 * Math.PI * 2; p.push([+(Math.cos(a) * -tube).toFixed(5), +(R - Math.sin(a) * tube).toFixed(5)])} return turned(p, true)};
+const capsule = (r, l) => {const p = []; for (let i = 0; i <= 8; i++){const a = i / 8 * Math.PI / 2; p.push([r - Math.cos(a) * r, Math.sin(a) * r])} for (let i = 0; i <= 8; i++){const a = i / 8 * Math.PI / 2; p.push([l - r + Math.sin(a) * r, Math.cos(a) * r])} return turned(p.map(q => q.map(v => +v.toFixed(5))), true)};
+function put(parent, geometry, material, x = 0, y = 0, z = 0, o = {}){
+  const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z);
+  if (o.turn) m.rotation.set(...o.turn);
+  if (o.scale) m.scale.set(...o.scale);
+  if (o.live) m.userData.live = true;
+  m.castShadow = o.shadow !== false && !material.transparent; m.receiveShadow = o.receive !== false;
+  parent.add(m); return m;
+}
+// One mesh per material: many small parts, few things to draw. Parts marked live stay on their own.
+function bake(group){
+  group.updateMatrixWorld(true);
+  const back = group.matrixWorld.clone().invert(), by = new Map(), gone = [];
+  (function walk(o){for (const c of o.children){if (c.userData.live) continue; if (c.isMesh){const k = c.material.uuid + c.castShadow + c.receiveShadow; if (!by.has(k)) by.set(k, []); by.get(k).push(c); gone.push(c)} walk(c)}})(group);
+  for (const list of by.values()){
+    const pos = [], nor = [], uv = [], idx = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), mapped = !!list[0].material.map;
+    for (const m of list){
+      const w = back.clone().multiply(m.matrixWorld), g = m.geometry, p = g.attributes.position, n = g.attributes.normal, base = pos.length / 3; nm.getNormalMatrix(w);
+      for (let i = 0; i < p.count; i++){v.fromBufferAttribute(p, i).applyMatrix4(w); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); if (mapped) uv.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i))}
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); else for (let i = 0; i < p.count; i++) idx.push(base + i);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    if (mapped) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const one = new THREE.Mesh(g, list[0].material); one.castShadow = list[0].castShadow; one.receiveShadow = list[0].receiveShadow; group.add(one);
+  }
+  gone.forEach(m => m.parent.remove(m));
+  return group;
+}
+
+// ===== Light =====
+{ // What shiny things reflect: a dim room with a few soft lamps.
+  const s = new THREE.Scene(), panel = (w, h, c, k, x, y, z) => {const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k), side:THREE.DoubleSide})); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m)};
+  s.add(new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({color:lin(0x7a82b8), side:THREE.BackSide})));
+  panel(5, 3, 0xffffff, 5, 0, 3.8, 1); panel(1.6, 4, 0x7fe3ff, 4, -5.5, 1, -1); panel(1.6, 4, 0xff9ad0, 3, 5.5, 1, -1); panel(4, 1.2, 0xfff0d0, 3, 0, 1, 5.5);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(s, 0.03).texture;
+}
+scene.add(new THREE.HemisphereLight(0xb9c6ff, 0x7a5f9a, 0.42));
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.35); sun.position.set(1.8, 4.6, 1.6); sun.target.position.set(0, 0, -1.6); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, {left:-5, right:5, top:5, bottom:-5, near:0.5, far:10});
+const lamp = new THREE.PointLight(0xffa45b, 1.8, 4.5, 1.6); lamp.position.set(-3.2, 1.65, -4.5); scene.add(lamp);
+// Two lights that ride on the laser bolts.
+const boltLights = [0, 1].map(() => {const l = new THREE.PointLight(0xffffff, 0, 3, 1.5); scene.add(l); return l});
+
+// ===== A playroom in the evening =====
+const ROOM = {minX:-4, maxX:4, minZ:-5.5, maxZ:3};
+const solids = [], furniture = []; // shots stop at solids; robots walk round furniture
+const unseen = new THREE.MeshBasicMaterial({visible:false});
+function solid(w, h, d, x, y, z, turn = 0){const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), unseen); m.position.set(x, y, z); m.rotation.y = turn; m.updateMatrixWorld(true); scene.add(m); solids.push(m); return m}
+const room = new THREE.Group(); scene.add(room);
+const rnd = (() => {let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647})(); // the same room every time
+{
+  const planks = canvasTexture(1024, 1024, (g, w, h) => {
+    for (let x = 0; x < 8; x++) for (let y = -1, o = (x % 2) * 260 + (x % 3) * 90; y < 3; y++){
+      const l = 47 + rnd() * 9; g.fillStyle = `hsl(${25 + rnd() * 6},${34 + rnd() * 8}%,${l}%)`; g.fillRect(x * 128, y * 512 + o, 128, 512);
+      for (let k = 0; k < 16; k++){g.strokeStyle = `rgba(60,30,15,${0.04 + rnd() * 0.08})`; g.lineWidth = 1 + rnd() * 2; const gx = x * 128 + rnd() * 128; g.beginPath(); g.moveTo(gx, y * 512 + o); g.bezierCurveTo(gx + 8, y * 512 + o + 170, gx - 8, y * 512 + o + 340, gx + 3, y * 512 + o + 512); g.stroke()}
+      g.strokeStyle = 'rgba(40,20,12,.55)'; g.lineWidth = 2.5; g.strokeRect(x * 128, y * 512 + o, 128, 512);
+    }
+  }, [4, 4]);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8.5), mat(0xffffff, {map:planks, roughness:0.42, envMapIntensity:0.6})); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -1.25); floor.receiveShadow = true; scene.add(floor);
+  // A rug with planets and stars.
+  const rug = canvasTexture(1024, 720, (g, w, h) => {
+    g.fillStyle = '#2f3b86'; g.fillRect(0, 0, w, h);
+    const p = (x, y, r, c, band) => {g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x - r, y - r * 0.5, r * 2, r * 0.22); g.fillRect(x - r, y + r * 0.15, r * 2, r * 0.3); g.restore(); if (band){g.strokeStyle = band; g.lineWidth = r * 0.16; g.beginPath(); g.ellipse(x, y, r * 1.55, r * 0.42, -0.35, 0, 7); g.stroke()}};
+    for (let i = 0; i < 46; i++){g.fillStyle = ['#ffd76a', '#ffffff', '#8fd8ff'][i % 3]; starPath(g, 40 + rnd() * (w - 80), 40 + rnd() * (h - 80), 7 + rnd() * 11, undefined, rnd()); g.fill()}
+    p(512, 360, 118, '#ff8f6b', '#ffd76a'); p(190, 190, 62, '#58c7e8'); p(850, 540, 74, '#8f73e6', '#f6b7d8'); p(830, 160, 44, '#ffd058'); p(210, 560, 40, '#5fd39a');
+    g.strokeStyle = '#ffd058'; g.lineWidth = 16; g.strokeRect(20, 20, w - 40, h - 40);
+    for (let i = 0; i < 26000; i++){g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.05)`; g.fillRect(rnd() * w, rnd() * h, 2, 2)}
+  });
+  const rugMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.5), mat(0xffffff, {map:rug, roughness:1, envMapIntensity:0.3})); rugMesh.rotation.x = -Math.PI / 2; rugMesh.position.set(0, 0.008, -2.1); rugMesh.receiveShadow = true; scene.add(rugMesh);
+  // Walls, with light from the strips along the ceiling and the floor painted in.
+  const wall = (w, x, z, turn) => {
+    const t = canvasTexture(1024, 512, (g, W, H) => {
+      g.fillStyle = '#6672b8'; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 70; i++){g.fillStyle = `rgba(255,255,255,${0.06 + rnd() * 0.08})`; starPath(g, rnd() * W, rnd() * H, 4 + rnd() * 7, undefined, rnd()); g.fill()}
+      let q = g.createLinearGradient(0, 0, 0, H * 0.55); q.addColorStop(0, 'rgba(120,232,255,.85)'); q.addColorStop(0.25, 'rgba(120,220,255,.3)'); q.addColorStop(1, 'rgba(120,220,255,0)'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+      q = g.createLinearGradient(0, H, 0, H * 0.6); q.addColorStop(0, 'rgba(255,120,190,.6)'); q.addColorStop(0.3, 'rgba(255,120,190,.2)'); q.addColorStop(1, 'rgba(255,120,190,0)'); g.fillStyle = q; g.fillRect(0, 0, W, H)});
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.7), mat(0xffffff, {map:t, roughness:0.95, envMapIntensity:0.35})); m.position.set(x, 1.35, z); m.rotation.y = turn; m.receiveShadow = true; scene.add(m);
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn; room.add(g);
+    put(g, rbox(w, 0.12, 0.04, 0.01), mat(0xf2f0ff, {roughness:0.5}), 0, 0.06, 0.02);
+    put(g, rbox(w, 0.014, 0.014, 0), glowMat(0xffa3d4), 0, 0.135, 0.03, {shadow:false});
+    put(g, rbox(w, 0.09, 0.1, 0.02), mat(0xf2f0ff, {roughness:0.6}), 0, 2.56, 0.05, {shadow:false});
+    put(g, rbox(w, 0.02, 0.03, 0), glowMat(0xbdf3ff), 0, 2.62, 0.05, {shadow:false});
+  };
+  wall(8, 0, ROOM.minZ, 0); wall(8, 0, ROOM.maxZ, Math.PI); wall(8.5, ROOM.minX, -1.25, Math.PI / 2); wall(8.5, ROOM.maxX, -1.25, -Math.PI / 2);
+  solid(8, 2.7, 0.1, 0, 1.35, ROOM.minZ - 0.04); solid(8, 2.7, 0.1, 0, 1.35, ROOM.maxZ + 0.04); solid(0.1, 2.7, 8.5, ROOM.minX - 0.04, 1.35, -1.25); solid(0.1, 2.7, 8.5, ROOM.maxX + 0.04, 1.35, -1.25);
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(8, 8.5), mat(0x8d97cf, {roughness:1, envMapIntensity:0.4})); ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, 2.7, -1.25); scene.add(ceiling);
+  // Soft dark under furniture, where light can't get in.
+  const under = canvasTexture(128, 128, (g, w) => {const r = g.createRadialGradient(64, 64, 10, 64, 64, 64); r.addColorStop(0, 'rgba(10,6,30,.75)'); r.addColorStop(0.6, 'rgba(10,6,30,.4)'); r.addColorStop(1, 'rgba(10,6,30,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w)});
+  cache.underMat = new THREE.MeshBasicMaterial({map:under, transparent:true, depthWrite:false, toneMapped:false});
+  const sofa = (x, z, turn, main, pillows) => {
+    const g = new THREE.Group(), cloth = mat(main, {roughness:0.92}), soft = mat(new THREE.Color(main).offsetHSL(0, 0, 0.05).getHex(), {roughness:0.95}); g.position.set(x, 0, z); g.rotation.y = turn; room.add(g);
+    put(g, rbox(2.2, 0.3, 0.9, 0.08), cloth, 0, 0.24, 0); put(g, rbox(2.2, 0.62, 0.26, 0.12), cloth, 0, 0.6, -0.36);
+    [-1, 1].forEach(s => {put(g, rbox(0.26, 0.5, 0.94, 0.12), cloth, s * 1.08, 0.4, 0); put(g, rbox(0.9, 0.2, 0.66, 0.08), soft, s * 0.46, 0.45, 0.08); put(g, rbox(0.88, 0.4, 0.2, 0.09), soft, s * 0.46, 0.72, -0.2, {turn:[-0.15, 0, 0]}); [-0.36, 0.36].forEach(k => put(g, rbox(0.06, 0.1, 0.06, 0.02), mat(0x5a3a26), s * 0.95, 0.05, k))});
+    pillows.forEach(([px, c, t]) => put(g, rbox(0.4, 0.4, 0.15, 0.07), mat(c, {roughness:0.95}), px, 0.72, 0.02, {turn:[-0.3, 0, t]}));
+    const u = put(scene, new THREE.PlaneGeometry(3, 1.7), cache.underMat, x, 0.012, z, {turn:[-Math.PI / 2, 0, turn], shadow:false}); u.renderOrder = 1;
+    const c = Math.cos(turn), s = Math.sin(turn); solid(2.3, 0.56, 0.95, x, 0.28, z, turn); solid(2.2, 0.95, 0.3, x - 0.36 * s, 0.5, z - 0.36 * c, turn); furniture.push({x, z, r:0.95});
+  };
+  sofa(-2.1, -4.85, 0, 0xf07f6a, [[-0.75, 0xffd058, 0.2], [0.72, 0x58c7e8, -0.15]]); sofa(3.4, -2.2, -Math.PI / 2, 0x35a79c, [[-0.7, 0xff9fc6, 0.12], [0.1, 0xffe08a, -0.2]]);
+  // Back wall: a TV on a low cabinet, a rocket poster and a neon planet.
+  put(room, rbox(1.62, 0.94, 0.06, 0.03), plastic(0x15171f, 0.3), 0.9, 1.5, ROOM.minZ + 0.06);
+  const picture = (w, h, W, H, draw, x, y, z, turn = 0) => {const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map:canvasTexture(W, H, draw), toneMapped:false})); m.position.set(x, y, z); m.rotation.y = turn; scene.add(m)};
+  picture(1.52, 0.84, 640, 354, (g, w, h) => {const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#2a1a6e'); q.addColorStop(0.6, '#b04a9a'); q.addColorStop(1, '#ffb35c'); g.fillStyle = q; g.fillRect(0, 0, w, h); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(470, 210, 56, 0, 7); g.fill(); for (let i = 0; i < 40; i++){g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(rnd() * w, rnd() * h * 0.5, 2, 2)} [['#5b2f86', 250, 40], ['#3a1d63', 290, 60]].forEach(([c, y, a], k) => {g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 20) g.lineTo(x, y + Math.sin(x / 70 + k * 2) * a * 0.5 + Math.sin(x / 31) * 8); g.lineTo(w, h); g.fill()})}, 0.9, 1.5, ROOM.minZ + 0.1);
+  put(room, rbox(2.1, 0.42, 0.42, 0.04), plastic(0xf7f5ff, 0.4), 0.9, 0.27, ROOM.minZ + 0.28); [-0.5, 0.5].forEach(x => put(room, rbox(0.96, 0.3, 0.02, 0.01), plastic(0xffd058, 0.45), 0.9 + x, 0.27, ROOM.minZ + 0.49)); solid(2.1, 0.48, 0.42, 0.9, 0.24, ROOM.minZ + 0.28);
+  put(room, rbox(0.86, 1.1, 0.04, 0.015), mat(0xfff6e6, {roughness:0.6}), -2.1, 1.72, ROOM.minZ + 0.03);
+  picture(0.76, 1, 380, 500, (g, w, h) => {g.fillStyle = '#19b6c9'; g.fillRect(0, 0, w, h); for (let i = 0; i < 18; i++){g.fillStyle = '#fff3c4'; starPath(g, rnd() * w, rnd() * h, 5 + rnd() * 8, undefined, rnd()); g.fill()} g.translate(w / 2, h / 2 - 10); g.rotate(0.35); g.fillStyle = '#ff5d73'; g.beginPath(); g.moveTo(-95, 100); g.quadraticCurveTo(-95, 20, -40, 10); g.lineTo(40, 10); g.quadraticCurveTo(95, 20, 95, 100); g.lineTo(0, 60); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -170); g.bezierCurveTo(80, -90, 62, 40, 45, 95); g.lineTo(-45, 95); g.bezierCurveTo(-62, 40, -80, -90, 0, -170); g.fill(); g.fillStyle = '#ff5d73'; g.beginPath(); g.moveTo(0, -170); g.quadraticCurveTo(44, -125, 52, -80); g.lineTo(-52, -80); g.quadraticCurveTo(-44, -125, 0, -170); g.fill(); g.fillStyle = '#2f3b86'; g.beginPath(); g.arc(0, -25, 26, 0, 7); g.fill(); g.fillStyle = '#8fe3ff'; g.beginPath(); g.arc(0, -25, 17, 0, 7); g.fill(); g.fillStyle = '#ffd058'; g.beginPath(); g.moveTo(-30, 100); g.quadraticCurveTo(0, 220, 30, 100); g.fill()}, -2.1, 1.72, ROOM.minZ + 0.055);
+  const neon = new THREE.Group(); neon.position.set(2.95, 1.75, ROOM.minZ + 0.06); scene.add(neon);
+  put(neon, ring(0.24, 0.014), glowMat(0xffd6ec), 0, 0, 0, {shadow:false}); put(neon, ring(0.4, 0.012), glowMat(0xc9f6ff), 0, 0, 0.03, {scale:[1, 0.26, 1], turn:[0, 0, 0.35], shadow:false});
+  const h1 = halo(0xff5fae, 1.3, 0.5), h2 = halo(0x4fd5ff, 1.5, 0.22); h1.position.z = 0.02; h2.position.z = 0.02; neon.add(h1, h2);
+  // Left wall: a window on the night, and a door.
+  const win = new THREE.Group(); win.position.set(ROOM.minX + 0.03, 1.5, -2.3); win.rotation.y = Math.PI / 2; room.add(win); const frame = mat(0xf7f5ff, {roughness:0.5});
+  [[1.9, 0.08, 0, 0.62], [1.9, 0.08, 0, -0.62], [0.05, 1.2, 0, 0]].forEach(([w, h, x, y]) => put(win, rbox(w, h, 0.07, 0.02), frame, x, y, 0.03)); [-0.92, 0.92].forEach(x => put(win, rbox(0.08, 1.3, 0.07, 0.02), frame, x, 0, 0.03));
+  picture(1.8, 1.2, 720, 480, (g, w, h) => {const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#0f1440'); q.addColorStop(0.65, '#4a3a9a'); q.addColorStop(1, '#e07aa8'); g.fillStyle = q; g.fillRect(0, 0, w, h); for (let i = 0; i < 80; i++){g.fillStyle = `rgba(255,255,255,${0.3 + rnd() * 0.7})`; const s = 1 + rnd() * 2.5; g.fillRect(rnd() * w, rnd() * h * 0.75, s, s)} g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(540, 120, 46, 0, 7); g.fill(); g.fillStyle = '#1b1c4d'; for (let x = 0; x < w; x += 60){const b = 60 + rnd() * 110; g.fillRect(x, h - b, 54, b); g.fillStyle = '#ffd98a'; for (let k = 0; k < 5; k++) g.fillRect(x + 8 + (k % 3) * 15, h - b + 12 + Math.floor(k / 3) * 22, 7, 10); g.fillStyle = '#1b1c4d'}}, ROOM.minX + 0.035, 1.5, -2.3, Math.PI / 2);
+  [-1, 1].forEach(s => {for (let i = 0; i < 4; i++) put(win, rbox(0.12, 1.75, 0.07, 0.034), mat(i % 2 ? 0xff9fc6 : 0xf58bb8, {roughness:0.95}), s * (0.98 + i * 0.1), -0.08, 0.1 + (i % 2) * 0.02)}); put(win, rbox(2.9, 0.04, 0.04, 0.02), mat(0xffd058, {roughness:0.4}), 0, 0.84, 0.1);
+  put(room, rbox(0.07, 2.12, 1, 0.02), frame, ROOM.minX + 0.02, 1.06, 1.1); put(room, rbox(0.06, 2, 0.86, 0.02), plastic(0x58c7e8, 0.5), ROOM.minX + 0.05, 1, 1.1); put(room, ball(0.035), plastic(0xffd058), ROOM.minX + 0.12, 1, 0.78);
+  // Right wall: shelves of toys. Corners: a lamp, a plant, a bean bag and balls.
+  const shelf = new THREE.Group(); shelf.position.set(ROOM.maxX - 0.2, 0, -4.4); room.add(shelf);
+  [0.04, 0.5, 0.96, 1.42].forEach(y => put(shelf, rbox(0.36, 0.04, 1.5, 0.012), frame, 0, y, 0)); [-0.74, 0.74].forEach(z => put(shelf, rbox(0.36, 1.46, 0.04, 0.012), frame, 0, 0.73, z));
+  const toys = [0xff5d73, 0xffd058, 0x58c7e8, 0x8f73e6, 0x5fd39a, 0xff9fc6]; for (let r = 0; r < 3; r++){let z = -0.66; while (z < 0.55){const t = 0.05 + rnd() * 0.05, h = 0.22 + rnd() * 0.14; if (rnd() < 0.82) put(shelf, rbox(0.22, h, t, 0.008), mat(toys[Math.floor(rnd() * 6)], {roughness:0.6}), 0, 0.06 + r * 0.46 + h / 2, z + t / 2); else put(shelf, ball(0.09), plastic(toys[Math.floor(rnd() * 6)]), 0, 0.15 + r * 0.46, z + 0.09); z += (rnd() < 0.82 ? t : 0.2) + 0.006}}
+  solid(0.36, 1.46, 1.5, ROOM.maxX - 0.2, 0.73, -4.4); furniture.push({x:ROOM.maxX - 0.2, z:-4.4, r:0.8});
+  put(room, turned([[0, 0.17], [0.03, 0.17], [0.03, 0]]), plastic(0xffd058), -3.4, 0, -4.6, {turn:[Math.PI / 2, 0, 0]}); put(room, rbox(0.03, 1.5, 0.03, 0.014), plastic(0xffd058), -3.4, 0.78, -4.6); put(room, ball(0.21), glowMat(0xffe2b0), -3.4, 1.66, -4.6, {shadow:false}); const lh = halo(0xffb45e, 1.7, 0.55); lh.position.set(-3.4, 1.66, -4.5); scene.add(lh);
+  put(room, turned([[0, 0.14], [0.34, 0.19], [0.34, 0.16], [0.28, 0]]), plastic(0xff9fc6), -3.55, 0, 0.1, {turn:[Math.PI / 2, 0, 0]});
+  for (let i = 0; i < 14; i++){const a = i * 2.4, up = 0.45 + (i % 5) * 0.13, out = 0.1 + (i % 3) * 0.07; put(room, ball(0.13), mat(i % 2 ? 0x3fae6a : 0x58c583, {roughness:0.7}), -3.55 + Math.cos(a) * out, up, 0.1 + Math.sin(a) * out, {scale:[0.62, 1.7, 0.2], turn:[Math.sin(a) * 0.7, -a, -Math.cos(a) * 0.7]})}
+  put(room, ball(0.42), mat(0x8f73e6, {roughness:0.95}), 3.2, 0.26, 0.9, {scale:[1.1, 0.68, 1.1]}); put(room, ball(0.28), mat(0x9d84ee, {roughness:0.95}), 3.32, 0.5, 0.98, {scale:[1, 0.9, 1]}); solid(0.8, 0.5, 0.8, 3.2, 0.25, 0.9); furniture.push({x:3.2, z:0.9, r:0.55});
+  put(room, ball(0.14), plastic(0xff5d73), 2.4, 0.14, -4.9); put(room, ball(0.1), plastic(0x5fd39a), -2.9, 0.1, 1.9); put(room, ball(0.12), plastic(0xffd058), -0.6, 0.12, -5.05);
+  bake(room);
+}
+function darkUnder(parent, size){const u = new THREE.Mesh(new THREE.PlaneGeometry(size, size), cache.underMat); u.rotation.x = -Math.PI / 2; u.position.y = 0.016; u.renderOrder = 1; parent.add(u); return u}
+
+// ===== Toy crates (makeCrate in the app, 0.72 m high) =====
 const crates = [];
 function placeCrates(){
   crates.forEach(c => scene.remove(c.mesh)); crates.length = 0;
-  const crateMat = mat(0xa8773f, {roughness:0.9}), band = mat(0x6d4a22);
   for (let i = 0; i < 3; i++){
     let p;
     for (let t = 0; t < 30; t++){
@@ -266,94 +415,106 @@ function placeCrates(){
       p = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 0.4);
       if (crates.every(c => c.pos.distanceTo(p) > 1)) break;
     }
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.6), crateMat); m.position.y = 0.36; g.add(m);
-    [0.1, 0.62].forEach(y => {const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.62), band); b.position.y = y; g.add(b)});
-    g.position.copy(p); g.rotation.y = Math.random(); scene.add(g);
+    const g = new THREE.Group(), side = plastic(0x7a5fd6, 0.4), trim = plastic(0xffc64a, 0.35);
+    put(g, rbox(0.56, 0.64, 0.56, 0.06), side, 0, 0.34, 0);
+    [0.05, 0.67].forEach(y => put(g, rbox(0.6, 0.09, 0.6, 0.04), trim, 0, y, 0));
+    for (let k = 0; k < 4; k++){
+      const a = k * Math.PI / 2, s = Math.round(Math.sin(a)), c = Math.round(Math.cos(a));
+      put(g, rbox(0.07, 0.6, 0.07, 0.03), trim, (c - s) * 0.265, 0.36, (c + s) * 0.265);
+      put(g, turned([[0, 0.13], [0.012, 0.13], [0.018, 0.12], [0.018, 0]]), plastic(0xf7f5ff, 0.35), s * 0.278, 0.36, c * 0.278, {turn:[0, a + Math.PI, 0]});
+      put(g, ball(0.06), trim, s * 0.296, 0.36, c * 0.296, {scale:[s ? 0.3 : 1, 1, c ? 0.3 : 1].map(v => Math.abs(v))});
+    }
+    bake(g); darkUnder(g, 1.05);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.6), unseen); m.position.y = 0.36; g.add(m);
+    g.position.copy(p); g.rotation.y = Math.random(); scene.add(g); g.updateMatrixWorld(true);
     crates.push({mesh:g, solid:m, pos:p, r:0.42});
   }
 }
 
-// ===== Rounded boxes, like Meshes.box(size:cornerRadius:) =====
-const geoCache = {};
-function rbox(w, h, d, r){
-  r = Math.min(r, Math.min(w, h, d) / 2);
-  const key = [w, h, d, r].join();
-  if (geoCache[key]) return geoCache[key];
-  const g = new THREE.BoxGeometry(w, h, d, r > 0 ? 4 : 1, r > 0 ? 4 : 1, r > 0 ? 4 : 1);
-  if (r > 0){
-    const p = g.attributes.position, v = new THREE.Vector3(), lim = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r), neg = lim.clone().negate();
-    for (let i = 0; i < p.count; i++){
-      v.fromBufferAttribute(p, i); const c = v.clone().clamp(neg, lim); const off = v.clone().sub(c);
-      if (off.lengthSq() > 1e-12) off.setLength(r); v.copy(c).add(off); p.setXYZ(i, v.x, v.y, v.z);
-    }
-    g.computeVertexNormals();
-  }
-  return geoCache[key] = g;
-}
-
-// ===== The blaster in your hands: the same parts as Blaster.swift =====
-const ACCENT = 0xd8697a;
+// ===== The toy laser in your hands: the same parts as Blaster.swift =====
 // Where the grip sits on the screen, and how wide the screen is (in metres) where the blaster is:
 // the blaster stands back until the screen there is that wide, so it fills the same share of the
 // screen's width on a wide iPhone and on a squarer iPad.
 // aim: how far ahead the barrel points; nearer turns it in more, so you see its side.
-const PLACE = {pistol:{x:0.68, y:0.86, w:0.5, aim:1.2}, rifle:{x:0.72, y:0.9, w:0.78, aim:1.6}};
+const PLACE = {pistol:{x:0.77, y:0.93, w:0.68, aim:0.85}, rifle:{x:0.8, y:0.95, w:0.98, aim:1.15}};
 function makeBlaster(kind){
   const root = new THREE.Group(), built = new THREE.Group(); root.add(built);
-  const metal = mat(0x575757, {roughness:0.38, metalness:0.6}), polymer = mat(0x1c1c1c, {roughness:0.6}), glove = mat(0x0f0f0f, {roughness:0.85});
-  const sleeve = mat(0x2b303d, {roughness:0.9}), glow = glowMat(ACCENT);
-  const part = (s, m, at, round = 0.004, tilt = 0) => {const p = new THREE.Mesh(rbox(s[0], s[1], s[2], round), m); p.position.set(at[0], at[1], at[2]); if (tilt) p.rotation.x = tilt; built.add(p)};
-  const dot = (r, m, at) => {const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), m); p.position.set(at[0], at[1], at[2]); built.add(p)};
+  const white = plastic(0xf6f7ff), grape = plastic(0x6b4fd8), sky = plastic(0x22b4dd), sunny = plastic(0xffc832), accent = plastic(LASER), glow = glowMat(LASER);
+  const glove = mat(0xffffff, {roughness:0.7}), suit = mat(0x4a5fe0, {roughness:0.85});
+  const o = {shadow:false, receive:false};
+  const box = (s, m, at, round, tilt = 0, yaw = 0) => put(built, rbox(s[0], s[1], s[2], round), m, ...at, {...o, turn:[tilt, yaw, 0]});
+  const egg = (r, m, at, scale = [1, 1, 1]) => put(built, ball(r), m, ...at, {...o, scale});
+  const spin = (points, m, at) => put(built, turned(points), m, ...at, o);
+  const loop = (R, tube, m, at, turn = [0, 0, 0]) => put(built, ring(R, tube), m, ...at, {...o, turn});
+  const rings = []; const coil = (R, tube, m, at) => {const r = put(root, ring(R, tube), m, ...at, o); rings.push(r)};
+  // A space glove round a grip at the origin: chubby fingers, a bright cuff, a puffy sleeve.
   const gripHand = () => {
-    part([0.046, 0.075, 0.05], glove, [0.002, -0.05, 0.014], 0.018, -0.25);
-    for (let i = 0; i < 3; i++) part([0.04, 0.017, 0.02], glove, [0.001, -0.03 - i * 0.02, -0.018 + i * 0.005], 0.008, -0.25);
-    part([0.013, 0.014, 0.05], glove, [0.018, -0.008, -0.036], 0.006);
-    part([0.014, 0.016, 0.055], glove, [-0.021, -0.004, -0.022], 0.007);
-    part([0.052, 0.056, 0.12], sleeve, [0.004, -0.085, 0.08], 0.022, 0.55);
+    box([0.056, 0.078, 0.058], glove, [0.003, -0.048, 0.018], 0.026, -0.22);
+    for (let i = 0; i < 3; i++) box([0.056, 0.023, 0.034], glove, [0.001, -0.026 - i * 0.022, -0.018 + i * 0.005], 0.0112, -0.22);
+    box([0.018, 0.019, 0.056], glove, [0.023, 0, -0.03], 0.009);
+    box([0.019, 0.021, 0.056], glove, [-0.026, 0.002, -0.008], 0.01, 0.12);
+    loop(0.03, 0.0115, accent, [0.004, -0.088, 0.05], [0.95, 0, 0]);
+    box([0.066, 0.066, 0.3], suit, [0.005, -0.2, 0.135], 0.031, 0.95);
   };
-  let tip, flashR;
+  let tip, from, tube;
   if (kind === 'pistol'){
-    part([0.032, 0.034, 0.185], metal, [0, 0.028, -0.07], 0.006);
-    part([0.03, 0.02, 0.14], polymer, [0, 0.004, -0.055], 0.005);
-    [-0.0165, 0.0165].forEach(x => part([0.0015, 0.005, 0.13], glow, [x, 0.03, -0.085], 0));
-    part([0.026, 0.026, 0.012], polymer, [0, 0.028, -0.166], 0.006);
-    dot(0.009, glow, [0, 0.028, -0.172]);
-    [-0.008, 0.008].forEach(x => part([0.007, 0.01, 0.01], polymer, [x, 0.049, 0.012], 0.002));
-    part([0.006, 0.01, 0.008], glow, [0, 0.049, -0.15], 0);
-    part([0.008, 0.006, 0.045], polymer, [0, -0.022, -0.045], 0.002);
-    part([0.008, 0.02, 0.006], polymer, [0, -0.013, -0.066], 0.002);
-    part([0.028, 0.095, 0.036], polymer, [0, -0.045, 0.005], 0.008, -0.22);
+    box([0.056, 0.062, 0.132], white, [0, 0.036, -0.006], 0.026);          // the body, like a little rocket
+    box([0.0595, 0.022, 0.118], sky, [0, 0.017, -0.008], 0.0105);
+    box([0.0572, 0.008, 0.074], glow, [0, 0.043, -0.01], 0.0035);         // a strip of light along each side
+    box([0.038, 0.022, 0.008], grape, [0, 0.042, 0.058], 0.0038); box([0.028, 0.01, 0.006], glow, [0, 0.042, 0.0605], 0.0028); // the light on its back
+    box([0.009, 0.034, 0.05], accent, [0, 0.077, 0.034], 0.0044, 0.4);    // one fin on top, one on each side
+    [-1, 1].forEach(s => box([0.03, 0.008, 0.046], accent, [s * 0.036, 0.024, 0.04], 0.0038));
+    box([0.022, 0.012, 0.05], grape, [0, 0.069, -0.026], 0.0055); egg(0.0085, sunny, [0, 0.076, -0.016]); egg(0.0085, sky, [0, 0.076, -0.037]); // buttons
+    spin([[0, 0.028], [0.012, 0.024], [0.018, 0.021], [0.018, 0]], grape, [0, 0.036, -0.062]);
+    from = [0, 0.036, -0.074]; tube = [0.0118, 0.072];
+    spin([[0, 0.0158], [0.076, 0.0158]], glass, [0, 0.036, -0.072]);
+    coil(0.0235, 0.0046, sunny, [0, 0.036, -0.088]); coil(0.0215, 0.0044, accent, [0, 0.036, -0.11]); coil(0.0195, 0.0042, sky, [0, 0.036, -0.132]);
+    spin([[0, 0], [0, 0.0165], [0.008, 0.0175], [0.026, 0.029], [0.031, 0.0295], [0.033, 0.026], [0.02, 0.013], [0.016, 0]], grape, [0, 0.036, -0.146]);
+    loop(0.0285, 0.0042, sunny, [0, 0.036, -0.177]);
+    egg(0.012, glowMat(HOT), [0, 0.036, -0.17]);
+    box([0.034, 0.094, 0.042], grape, [0, -0.034, 0.012], 0.016, -0.22);
+    loop(0.018, 0.0038, sunny, [0, -0.008, -0.036], [0, Math.PI / 2, 0]);
+    box([0.011, 0.024, 0.01], accent, [0, -0.006, -0.03], 0.005, 0.2);
     gripHand();
-    part([0.05, 0.05, 0.062], glove, [-0.03, -0.062, 0.004], 0.02);
-    part([0.052, 0.056, 0.12], sleeve, [-0.05, -0.09, 0.075], 0.022, 0.55);
-    tip = [0, 0.028, -0.18]; flashR = 0.03;
+    // The other hand cups the first from the left.
+    box([0.056, 0.058, 0.066], glove, [-0.033, -0.062, 0.004], 0.026); loop(0.03, 0.0115, accent, [-0.044, -0.09, 0.04], [0.95, 0.35, 0]); box([0.066, 0.066, 0.3], suit, [-0.05, -0.2, 0.125], 0.031, 0.95);
+    tip = [0, 0.036, -0.186];
   } else {
-    part([0.04, 0.055, 0.2], metal, [0, 0.03, -0.06], 0.008);
-    part([0.038, 0.045, 0.2], polymer, [0, 0.032, -0.26], 0.01);
-    [-0.0195, 0.0195].forEach(x => {for (let i = 0; i < 4; i++) part([0.0015, 0.006, 0.025], glow, [x, 0.036, -0.2 - i * 0.035], 0)});
-    part([0.018, 0.018, 0.07], metal, [0, 0.032, -0.39], 0.006);
-    part([0.03, 0.03, 0.018], polymer, [0, 0.032, -0.425], 0.008);
-    dot(0.011, glow, [0, 0.032, -0.433]);
-    part([0.022, 0.01, 0.2], polymer, [0, 0.062, -0.1], 0.002);
-    part([0.034, 0.034, 0.06], polymer, [0, 0.084, -0.06], 0.01);
-    dot(0.007, glow, [0, 0.084, -0.091]);
-    part([0.026, 0.085, 0.042], polymer, [0, -0.035, -0.1], 0.006, 0.18);
-    [-0.0135, 0.0135].forEach(x => part([0.0015, 0.05, 0.01], glow, [x, -0.035, -0.1], 0, 0.18));
-    part([0.028, 0.08, 0.034], polymer, [0, -0.035, 0.01], 0.008, -0.25);
-    part([0.03, 0.05, 0.09], polymer, [0, 0.022, 0.09], 0.01);
+    box([0.076, 0.082, 0.2], white, [0, 0.036, -0.02], 0.036);           // the long body
+    box([0.08, 0.026, 0.15], sky, [0, 0.03, -0.02], 0.012);
+    [-1, 1].forEach(s => {for (let i = 0; i < 3; i++) egg(0.0085, i === 1 ? sunny : glow, [s * 0.0405, 0.03, 0.02 - i * 0.034], [0.45, 1, 1])});
+    egg(0.026, accent, [0, 0.036, 0.086]); [-1, 1].forEach(s => box([0.009, 0.05, 0.07], accent, [s * 0.034, 0.066, 0.07], 0.0045, 0.35));
+    spin([[0, 0.034], [0.016, 0.03], [0.026, 0.024], [0.026, 0]], grape, [0, 0.036, -0.112]);
+    from = [0, 0.036, -0.136]; tube = [0.0145, 0.196];
+    spin([[0, 0.0195], [0.2, 0.0195]], glass, [0, 0.036, -0.134]);
+    [sunny, accent, sky, sunny, accent].forEach((m, i) => coil(0.0295 - i * 0.0012, 0.0054, m, [0, 0.036, -0.156 - i * 0.038]));
+    box([0.024, 0.02, 0.21], white, [0, 0.0, -0.22], 0.009);             // the rail the other hand holds
+    spin([[0, 0], [0, 0.021], [0.01, 0.022], [0.034, 0.038], [0.041, 0.0385], [0.043, 0.034], [0.026, 0.016], [0.02, 0]], grape, [0, 0.036, -0.33]);
+    loop(0.0375, 0.005, sunny, [0, 0.036, -0.37]); egg(0.015, glowMat(HOT), [0, 0.036, -0.36]);
+    box([0.018, 0.022, 0.05], white, [0, 0.084, -0.02], 0.007);          // the sight: a bubble lens on top
+    spin([[0, 0], [0, 0.016], [0.008, 0.02], [0.056, 0.02], [0.066, 0.025], [0.07, 0.0245], [0.066, 0.018], [0.06, 0]], sky, [0, 0.108, 0.02]); egg(0.0165, glow, [0, 0.108, -0.042], [1, 1, 0.4]);
+    egg(0.033, glass, [0, -0.026, -0.076], [1, 1.2, 1]); egg(0.022, glowMat(HOT), [0, -0.026, -0.076], [1, 1.2, 1]); loop(0.027, 0.006, sunny, [0, 0, -0.076], [Math.PI / 2, 0, 0]); // the power bulb
+    box([0.034, 0.088, 0.04], grape, [0, -0.032, 0.014], 0.015, -0.22); loop(0.017, 0.0038, sunny, [0, -0.012, -0.03], [0, Math.PI / 2, 0]); box([0.011, 0.024, 0.01], accent, [0, -0.01, -0.024], 0.005, 0.2);
     gripHand();
-    part([0.05, 0.03, 0.085], glove, [0, -0.002, -0.25], 0.014);
-    part([0.014, 0.035, 0.075], glove, [0.023, 0.018, -0.25], 0.007);
-    part([0.014, 0.03, 0.07], glove, [-0.023, 0.016, -0.25], 0.007);
-    part([0.055, 0.055, 0.15], sleeve, [-0.035, -0.07, -0.17], 0.022, 0.6);
-    tip = [0, 0.032, -0.44]; flashR = 0.034;
+    // The other hand holds the rail from below.
+    box([0.06, 0.036, 0.09], glove, [0, -0.02, -0.22], 0.017); box([0.018, 0.04, 0.08], glove, [0.029, 0, -0.22], 0.009); box([0.019, 0.036, 0.06], glove, [-0.03, 0, -0.226], 0.009);
+    loop(0.029, 0.011, accent, [-0.026, -0.056, -0.194], [0.95, -0.5, 0]); box([0.06, 0.06, 0.42], suit, [-0.127, -0.206, -0.087], 0.029, 0.95, -0.5);
+    tip = [0, 0.036, -0.385];
   }
+  bake(built);
+  // The light in the tube is the shots you have left: it drains as you fire and fills as you reload.
+  const charge = new THREE.Group(); charge.position.set(...from); root.add(charge);
+  put(charge, capsule(tube[0] * 0.62, tube[1]), glowMat(HOT), 0, 0, 0, o);
+  put(charge, capsule(tube[0], tube[1]), once('neon', () => new THREE.MeshBasicMaterial({color:lin(LASER), toneMapped:false, transparent:true, opacity:0.62, depthWrite:false})), 0, 0, 0, o);
   const tipObj = new THREE.Object3D(); tipObj.position.set(...tip); root.add(tipObj);
-  const flash = new THREE.Mesh(new THREE.SphereGeometry(flashR, 12, 8), glowMat(ACCENT)); flash.position.set(...tip); flash.visible = false; root.add(flash);
+  const flash = new THREE.Group(); flash.position.set(...tip); flash.visible = false; root.add(flash);
+  const star = new THREE.Sprite(spriteMat(starTex, 0xffffff, true)); star.scale.setScalar(0.08); flash.add(halo(LASER, 0.34), star);
+  const mid = halo(LASER, kind === 'rifle' ? 0.2 : 0.12, 0.35); mid.position.set(0, 0.036, from[2] - tube[1] * 0.5); root.add(mid);
+  const aura = halo(LASER, kind === 'rifle' ? 0.22 : 0.17, 0.35); aura.position.set(...tip); root.add(aura);
   root.matrixAutoUpdate = false;
+  root.traverse(m => {m.renderOrder = Math.max(m.renderOrder, 2); m.frustumCulled = false});
   scene.add(root);
-  return {kind, root, tip:tipObj, flash, kick:0, flashLeft:0};
+  return {kind, root, tip:tipObj, flash, star, aura, rings, charge, level:1, wave:9, kick:0, flashLeft:0};
 }
 let blaster = null;
 const V = () => new THREE.Vector3();
@@ -364,21 +525,27 @@ function updateBlaster(dt){
   if (!blaster) blaster = makeBlaster(S.gun);
   blaster.root.visible = show;
   if (!show) return;
-  const b = blaster, pl = PLACE[S.gun];
-  b.kick = Math.max(0, b.kick - dt * 7);
-  if (b.flashLeft > 0){b.flashLeft -= dt; b.flash.scale.setScalar(0.6 + b.flashLeft * 8); if (b.flashLeft <= 0) b.flash.visible = false}
+  const b = blaster, pl = PLACE[S.gun], p = S.pouch;
+  b.kick = Math.max(0, b.kick - dt * 6);
+  if (b.flashLeft > 0){b.flashLeft -= dt; b.flash.scale.setScalar(0.5 + b.flashLeft * 9); if (b.flashLeft <= 0) b.flash.visible = false}
+  // A shot runs along the rings to the tip; while it recharges they light up one after another.
+  b.wave += dt * 26;
+  b.rings.forEach((r, i) => {const on = p.reloading ? Math.max(0, Math.sin(S.clock * 9 - i * 0.9)) * 0.14 : Math.max(0, 1 - Math.abs(b.wave - i) / 1.4) * 0.3; r.scale.set(1 + on, 1 + on, 1 + on * 1.5)});
+  const want = p.reloading ? p.progress : p.inClip / p.m.clip; b.level += (want - b.level) * Math.min(1, dt * 14);
+  b.charge.visible = b.level > 0.01; b.charge.scale.z = Math.max(0.01, b.level);
+  b.aura.material.opacity = 0.16 + 0.2 * b.level + 0.04 * Math.sin(S.clock * 5);
   const half = screenDir(0, 0.5).angleTo(screenDir(1, 0.5)) / 2;
   const hand = camera.position.clone().add(screenDir(pl.x, pl.y).multiplyScalar(pl.w * Math.min(1, 0.45 + 0.55 * camera.aspect) / (2 * Math.tan(half))));
   const aim = camera.position.clone().add(screenDir(0.5, 0.5).multiplyScalar(pl.aim));
   const up = screenDir(0.5, 0).sub(screenDir(0.5, 1)).normalize();
-  const dip = S.pouch.reloading ? Math.sin(Math.min(1, Math.max(0, S.pouch.progress)) * Math.PI) : 0;
+  const dip = p.reloading ? Math.sin(Math.min(1, Math.max(0, p.progress)) * Math.PI) : 0;
   const shake = b.kick;
-  const forward = aim.clone().sub(hand).normalize().add(up.clone().multiplyScalar(0.22 * shake - 0.9 * dip)).normalize();
-  const pos = hand.clone().sub(forward.clone().multiplyScalar(0.035 * shake)).sub(up.clone().multiplyScalar(0.05 * dip));
+  const forward = aim.clone().sub(hand).normalize().add(up.clone().multiplyScalar(0.07 * shake + 0.22 * dip)).normalize();
+  const pos = hand.clone().sub(forward.clone().multiplyScalar(0.016 * shake)).sub(up.clone().multiplyScalar(0.03 * dip - 0.0025 * Math.sin(S.clock * 2)));
   let right = forward.clone().cross(up).normalize();
   let top = right.clone().cross(forward);
   if (dip > 0){
-    const roll = 0.6 * dip, t2 = top.clone().multiplyScalar(Math.cos(roll)).add(right.clone().multiplyScalar(Math.sin(roll)));
+    const roll = -0.45 * dip, t2 = top.clone().multiplyScalar(Math.cos(roll)).add(right.clone().multiplyScalar(Math.sin(roll)));
     right = right.clone().multiplyScalar(Math.cos(roll)).sub(top.clone().multiplyScalar(Math.sin(roll))); top = t2;
   }
   b.root.matrix.makeBasis(right, top, forward.clone().negate()).setPosition(pos);
@@ -391,34 +558,43 @@ function muzzle(){
 
 // ===== Robots (makeRobot in PartyMatch+Entities.swift) =====
 function makeRobot(role){
-  const g = new THREE.Group(), paint = mat(ROLES[role].color, {roughness:0.5}), dark = mat(0x242424, {roughness:0.4}), white = mat(0xffffff, {roughness:0.4});
-  const body = new THREE.Mesh(rbox(0.34, 0.46, 0.24, 0.09), paint); body.position.y = 0.57; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), paint); head.position.y = 0.97; g.add(head);
-  [-0.08, 0.08].forEach(x => {const l = new THREE.Mesh(rbox(0.1, 0.34, 0.1, 0.04), dark); l.position.set(x, 0.17, 0); g.add(l)});
-  [-1, 1].forEach(z => {
-    [-0.055, 0.055].forEach(x => {const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), dark); e.position.set(x, 1, z * 0.14); g.add(e)});
-    const badge = new THREE.Mesh(rbox(0.1, 0.1, 0.01, 0.005), white); badge.position.set(0, 0.62, z * 0.125); g.add(badge);
+  const g = new THREE.Group(), color = ROLES[role].color, bright = vivid(color);
+  const paint = plastic(color, 0.35), dark = plastic(0x2b2f45, 0.4), white = plastic(0xf6f7ff), screen = plastic(0x141833, 0.12), light = glowMat(bright), eyeLight = glowMat(0xbdf6ff);
+  put(g, rbox(0.34, 0.34, 0.27, 0.11), paint, 0, 0.53, 0);
+  put(g, rbox(0.21, 0.19, 0.03, 0.014), white, 0, 0.54, -0.13); put(g, ball(0.036), light, 0, 0.56, -0.142, {scale:[1, 1, 0.5]}); put(g, ring(0.042, 0.008), paint, 0, 0.56, -0.144);
+  put(g, rbox(0.2, 0.1, 0.19, 0.045), dark, 0, 0.34, 0); put(g, rbox(0.1, 0.06, 0.1, 0.028), dark, 0, 0.72, 0);
+  [-1, 1].forEach(s => {
+    put(g, rbox(0.09, 0.2, 0.09, 0.04), dark, s * 0.085, 0.2, 0); put(g, rbox(0.135, 0.1, 0.2, 0.045), paint, s * 0.085, 0.052, -0.02);
+    put(g, ball(0.06), paint, s * 0.2, 0.62, 0); put(g, rbox(0.06, 0.18, 0.06, 0.028), dark, s * 0.225, 0.52, -0.035, {turn:[0.55, 0, 0]});
+    put(g, ball(0.048), white, s * 0.225, 0.45, -0.1); put(g, turned([[0, 0.055], [0.02, 0.055], [0.028, 0.04], [0.028, 0]]), white, s * 0.17, 0.92, 0, {turn:[0, -s * Math.PI / 2, 0]});
   });
-  if (role === 'sniper'){
-    const a = new THREE.Mesh(rbox(0.02, 0.2, 0.02, 0.008), dark); a.position.set(0.07, 1.2, 0); g.add(a);
-    const t = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), glowMat(0xd8697a)); t.position.set(0.07, 1.31, 0); g.add(t);
-  }
-  if (role === 'hider'){const r = new THREE.Mesh(rbox(0.05, 0.06, 0.3, 0.025), white); r.position.set(0, 1.12, 0); g.add(r)}
-  const gun = new THREE.Mesh(rbox(0.05, 0.05, 0.22, 0.015), dark); gun.position.set(0.2, 0.62, -0.1); g.add(gun);
-  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.2, 10), new THREE.MeshBasicMaterial({visible:false})); hit.position.y = 0.6; g.add(hit);
+  put(g, rbox(0.36, 0.29, 0.29, 0.12), paint, 0, 0.91, 0); put(g, rbox(0.29, 0.185, 0.06, 0.028), screen, 0, 0.91, -0.128);
+  const eyes = [-1, 1].map(s => put(g, ball(0.03), eyeLight, s * 0.062, 0.925, -0.158, {scale:[1, 1.25, 0.25], live:true, shadow:false}));
+  put(g, rbox(0.07, 0.014, 0.008, 0.004), eyeLight, 0, 0.866, -0.158, {shadow:false});
+  // Each kind wears its own hat, so you can tell them apart from afar.
+  if (role === 'sniper'){put(g, rbox(0.02, 0.2, 0.02, 0.009), white, 0.08, 1.12, 0); put(g, ball(0.034), light, 0.08, 1.24, 0)}
+  if (role === 'hider'){put(g, rbox(0.06, 0.07, 0.3, 0.028), white, 0, 1.06, 0); [-1, 1].forEach(s => put(g, rbox(0.035, 0.045, 0.22, 0.016), white, s * 0.09, 1.045, 0))}
+  if (role === 'rusher') [-1, 1].forEach(s => {put(g, turned([[0, 0.034], [0.09, 0.006], [0.096, 0]]), white, s * 0.1, 1.035, 0, {turn:[Math.PI / 2, 0, 0].map((v, i) => i === 2 ? -s * 0.3 : v)})});
+  // Its own little laser.
+  put(g, rbox(0.05, 0.06, 0.15, 0.024), white, 0.225, 0.49, -0.17); put(g, ring(0.026, 0.007), paint, 0.225, 0.49, -0.235); put(g, ball(0.02), light, 0.225, 0.49, -0.25);
+  bake(g);
+  const under = darkUnder(g, 0.62);
+  const tip = new THREE.Object3D(); tip.position.set(0.225, 0.49, -0.27); g.add(tip);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.2, 10), unseen); hit.position.y = 0.6; g.add(hit);
   scene.add(g);
-  return {group:g, paint, hit};
+  return {group:g, paint, hit, eyes, tip, under};
 }
 
 // ===== State =====
 const S = {};
-let bots = [], clips = [], beams = [], bursts = [], splats = [];
+let bots = [], clips = [], beams = [], bursts = [], splats = []; // beams: laser bolts in the air
 function reset(){
   Object.assign(S, {playing:false, over:false, time:T.round, energy:T.energy, down:false, downLeft:0, shield:0, smoke:0, score:0, robotsScore:0, wave:0, waveBreak:null,
     gun:'pistol', pouch:new Pouch('pistol'), stowed:new Pouch('rifle'), bombs:T.bombs, smokes:T.smokes, aiming:false, holding:false, lastShot:-10, clock:0,
     lowWarned:false, emptyAt:-10, fullAt:-10, clipDropIn:4, yaw:0, pitch:-0.08, stride:0, skill:1});
   bots.forEach(b => scene.remove(b.group)); bots = [];
   clips.forEach(c => scene.remove(c.group)); clips = [];
+  beams.forEach(b => {b.light.intensity = 0; scene.remove(b.g, b.trail)}); beams = [];
   camera.position.set(0, 1.4, 0.8);
   placeCrates();
   setZoom(false);
@@ -431,18 +607,68 @@ function say(text){const t = $('toast'); t.textContent = text; t.classList.add('
 // ===== Shooting =====
 const ray = new THREE.Raycaster();
 function aimRay(){ray.setFromCamera({x:0, y:0}, camera); return ray}
-function beam(from, to, color, life = 0.09){
-  const d = to.clone().sub(from), len = d.length();
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 6), glowMat(color));
-  m.position.copy(from).add(d.clone().multiplyScalar(0.5));
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-  scene.add(m); beams.push({m, life});
+// A laser bolt: a white-hot core in coloured light that flies from the tip to where it lands.
+const BOLT = {speed:24, length:0.7, light:1};
+let lightTurn = 0;
+function beam(from, to, color, landed){
+  const bright = vivid(color), d = to.clone().sub(from), len = d.length(), g = new THREE.Group(); d.normalize();
+  const l = Math.min(BOLT.length, len * 0.6 + 0.05);
+  const skin = new THREE.Mesh(capsule(0.024, 0.5), once('bolt' + bright, () => new THREE.MeshBasicMaterial({color:lin(bright), toneMapped:false, transparent:true, opacity:0.9, depthWrite:false})));
+  const core = new THREE.Mesh(capsule(0.0115, 0.46), once('heart', () => new THREE.MeshBasicMaterial({color:0xffffff, toneMapped:false, transparent:true, depthWrite:false}))); core.renderOrder = 4; core.position.z = -0.02 * l / 0.5;
+  skin.scale.z = core.scale.z = l / 0.5; g.add(skin, core);
+  const nose = halo(bright, 0.26, 0.55), tail = halo(bright, 0.2, 0.3); nose.position.z = -l * 0.8; tail.position.z = -l * 0.3; g.add(nose, tail);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); g.position.copy(from); scene.add(g);
+  // The line it leaves behind fades away.
+  const trail = new THREE.Mesh(once('trail', () => {const c = new THREE.CylinderGeometry(0.009, 0.009, 1, 8, 1, true); c.rotateX(Math.PI / 2); return c}), new THREE.MeshBasicMaterial({color:lin(bright), toneMapped:false, transparent:true, opacity:0.7, depthWrite:false}));
+  trail.position.copy(from); trail.quaternion.copy(g.quaternion); scene.add(trail); trail.renderOrder = 3;
+  const heart = new THREE.Mesh(cache.trail, new THREE.MeshBasicMaterial({color:0xffffff, toneMapped:false, transparent:true, depthWrite:false})); heart.scale.set(0.42, 0.42, 1); heart.renderOrder = 4; trail.add(heart);
+  const light = boltLights[lightTurn++ % 2]; light.color.copy(lin(bright));
+  beams.push({g, trail, light, from:from.clone(), d, len, l, gone:0, fade:0.22, landed});
 }
-function burst(at, colors, count, spread){
+function moveBeams(dt){
+  for (let i = beams.length - 1; i >= 0; i--){
+    const b = beams[i]; b.gone = Math.min(b.len, b.gone + BOLT.speed * dt);
+    const front = b.gone, back = Math.max(0, front - b.l);
+    b.g.position.copy(b.from).addScaledVector(b.d, Math.min(back, Math.max(0, b.len - b.l)));
+    b.trail.scale.z = Math.max(0.01, front); b.trail.position.copy(b.from).addScaledVector(b.d, front / 2);
+    b.light.position.copy(b.from).addScaledVector(b.d, Math.max(0, front - 0.15)); b.light.intensity = BOLT.light;
+    if (b.gone < b.len) continue;
+    if (b.landed){const f = b.landed; b.landed = null; f()}
+    b.g.visible = false; b.fade -= dt; b.trail.material.opacity = Math.max(0, b.fade / 0.22) * 0.7; b.trail.children[0].material.opacity = Math.max(0, b.fade / 0.22); b.light.intensity = Math.max(0, b.fade / 0.22) * BOLT.light;
+    if (b.fade <= 0){b.light.intensity = 0; scene.remove(b.g, b.trail); b.trail.material.dispose(); b.trail.children[0].material.dispose(); b.g.children.forEach(c => c.isSprite && c.material.dispose()); beams.splice(i, 1)}
+  }
+}
+// Where light lands: a ring that opens, a glow and a few sparks.
+const waves = [];
+function splash(at, normal, color, size = 1){
+  const bright = vivid(color);
+  const r = new THREE.Mesh(once('wave', () => new THREE.RingGeometry(0.8, 1, 40)), new THREE.MeshBasicMaterial({color:lin(bright), toneMapped:false, transparent:true, opacity:1, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending}));
+  r.position.copy(at).addScaledVector(normal, 0.015); r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  const mark = new THREE.Mesh(once('mark', () => new THREE.PlaneGeometry(1, 1)), new THREE.MeshBasicMaterial({map:haloTex, color:lin(bright), toneMapped:false, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+  mark.position.copy(r.position); mark.quaternion.copy(r.quaternion); mark.scale.setScalar(0.5 * size); scene.add(r, mark);
+  waves.push({r, mark, t:0, size});
+}
+function moveWaves(dt){
+  for (let i = waves.length - 1; i >= 0; i--){
+    const w = waves[i]; w.t += dt; const k = Math.min(1, w.t / 0.35);
+    w.r.scale.setScalar((0.04 + 0.2 * (1 - (1 - k) ** 3)) * w.size); w.r.material.opacity = 1 - k; w.mark.material.opacity = 0.7 * Math.max(0, 1 - w.t / 0.7);
+    if (w.t >= 0.7){scene.remove(w.r, w.mark); w.r.material.dispose(); w.mark.material.dispose(); waves.splice(i, 1)}
+  }
+}
+// Stars and sparks, not smoke and bullets.
+function burst(at, colors, count, spread, stars = true){
   for (let i = 0; i < count; i++){
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), glowMat(colors[i % colors.length]));
-    m.position.copy(at); scene.add(m);
-    bursts.push({m, v:new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5)).multiplyScalar(spread * 4), life:0.5});
+    const m = new THREE.Sprite(spriteMat(stars && i % 3 !== 2 ? starTex : haloTex, colors[i % colors.length] === 0xffffff ? 0xffffff : vivid(colors[i % colors.length]), !(stars && i % 3 !== 2)).clone());
+    const size = (0.05 + Math.random() * 0.06) * (0.7 + spread * 0.6); m.scale.setScalar(size); m.position.copy(at); m.material.rotation = Math.random() * 6; scene.add(m);
+    const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.7 - 0.1, Math.random() - 0.5).normalize();
+    bursts.push({m, size, v:v.multiplyScalar(spread * (2.2 + Math.random() * 2.4)), spin:(Math.random() - 0.5) * 12, life:0.65, full:0.65});
+  }
+}
+function moveBursts(dt){
+  for (let i = bursts.length - 1; i >= 0; i--){
+    const b = bursts[i]; b.life -= dt; b.v.multiplyScalar(Math.max(0, 1 - 3.2 * dt)); b.v.y -= 1.1 * dt; b.m.position.addScaledVector(b.v, dt); b.m.material.rotation += b.spin * dt;
+    b.m.scale.setScalar(Math.max(0.001, b.size * Math.min(1, b.life / b.full * 2)));
+    if (b.life <= 0){scene.remove(b.m); b.m.material.dispose(); bursts.splice(i, 1)}
   }
 }
 function fireLaser(){
@@ -456,12 +682,13 @@ function fireLaser(){
   const hits = r.intersectObjects([...targets, ...solids, ...crates.map(c => c.solid)], false).filter(h => h.distance > 0.05 && h.distance < T.range);
   const first = hits[0];
   const end = first ? first.point : r.ray.origin.clone().add(r.ray.direction.clone().multiplyScalar(T.range));
-  const start = muzzle();
-  beam(start, end, ACCENT);
-  if (blaster){blaster.kick = S.gun === 'rifle' ? 0.6 : 1; blaster.flashLeft = 0.06; blaster.flash.visible = true}
-  const bot = first && bots.find(b => b.parts.hit === first.object);
-  if (bot) hitBot(bot, S.pouch.m.damage);
-  else if (first) burst(end, [0xffffff, ACCENT], 5, 0.12);
+  const bot = first && bots.find(b => b.parts.hit === first.object), power = S.pouch.m.damage;
+  const normal = first && first.face ? first.face.normal.clone().transformDirection(first.object.matrixWorld) : r.ray.direction.clone().negate();
+  beam(muzzle(), end, ACCENT, () => {
+    if (bot) hitBot(bot, power, end);
+    else if (first){splash(end, normal, ACCENT); burst(end, [ACCENT, 0xffffff], 5, 0.14, false)}
+  });
+  if (blaster){blaster.kick = S.gun === 'rifle' ? 0.55 : 1; blaster.wave = -0.5; blaster.flashLeft = 0.09; blaster.flash.visible = true; blaster.star.material.rotation = Math.random() * 6}
 }
 function emptyClick(){
   if (S.clock - S.emptyAt < 0.6) return;
@@ -489,26 +716,28 @@ function setZoom(on){
   $('scope').style.display = on ? 'block' : 'none';
   $('aimBtn').style.color = on ? 'var(--accent)' : ''; $('aimBtn').style.borderColor = on ? 'var(--accent)' : '';
 }
-function hitBot(b, damage){
-  if (b.out || b.shield > 0) return;
+function hitBot(b, damage, spot){
+  if (!S.playing || b.out || b.shield > 0) return;
   b.hp -= damage;
   const at = b.group.position.clone().setY(0.8);
-  burst(at, [0xd8697a, 0xffffff], 10, 0.3);
+  b.hurt = 0.35;
+  if (spot) splash(spot, camera.position.clone().sub(spot).normalize(), ACCENT, 1.5);
+  burst(spot || at, [ACCENT, 0xffd84a, 0xffffff], 9, 0.3);
   if (b.hp > 0){S.score += 1; say(`صدت ${ROLES[b.role].name}!`); return}
   S.score += 1 + T.knockoutBonus;
   S.skill = Math.min(1.5, S.skill + 0.07);
-  burst(at, [0xe8b84a, 0xffffff, ROLES[b.role].color], 16, 0.6);
+  burst(at, [0xffd84a, 0xffffff, ROLES[b.role].color], 22, 0.65);
   say(`طفّيت ${ROLES[b.role].name}!`);
-  b.out = true; b.group.visible = false;
+  b.out = true; b.leaving = 0.6; // a happy spin, then home
 }
 function throwBomb(){
   if (!S.playing || S.down || S.bombs <= 0) return;
   S.bombs--;
   const f = V(); camera.getWorldDirection(f); f.y = 0; f.normalize();
   const land = camera.position.clone().add(f.multiplyScalar(T.bombDistance)).setY(0.05);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), mat(0xd8697a, {roughness:0.3}));
-  ball.position.copy(muzzle()); scene.add(ball);
-  splats.push({ball, from:ball.position.clone(), to:land, t:0});
+  const bomb = new THREE.Mesh(ball(0.07), plastic(LASER)); bomb.add(halo(LASER, 0.35, 0.6));
+  bomb.position.copy(muzzle()); scene.add(bomb);
+  splats.push({ball:bomb, from:bomb.position.clone(), to:land, t:0});
   say('قنبلة ألوان!');
 }
 function useSmoke(){
@@ -535,14 +764,23 @@ function nextWave(){
     const pos = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 0.5);
     clampRoom(pos, 0.3);
     parts.group.position.copy(pos);
-    bots.push({role, parts, group:parts.group, hp:T.energy, out:false, shield:0, fireIn:1 + Math.random() * 1.5, side:Math.random() < 0.5 ? -1 : 1, dodge:0, mode:'advance', modeLeft:0, crouch:0, blind:0});
+    bots.push({role, parts, group:parts.group, hp:T.energy, out:false, shield:0, fireIn:1 + Math.random() * 1.5, side:Math.random() < 0.5 ? -1 : 1, dodge:0, mode:'advance', modeLeft:0, crouch:0, blind:0, hurt:0, leaving:0, blink:Math.random() * 4});
     burst(pos.clone().setY(0.6), [0xffffff, ROLES[role].color], 12, 0.4);
   }
   if (S.wave > 1) say(`الموجة ${S.wave}!`);
 }
 function clampRoom(p, m){p.x = Math.min(ROOM.maxX - m, Math.max(ROOM.minX + m, p.x)); p.z = Math.min(ROOM.maxZ - m, Math.max(ROOM.minZ + m, p.z))}
 function pushOut(p, cx, cz, r){const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r && d > 1e-4){p.x = cx + dx / d * r; p.z = cz + dz / d * r}}
+function animateBot(b, dt){
+  b.hurt = Math.max(0, b.hurt - dt); b.blink -= dt; if (b.blink < -0.12) b.blink = 2 + Math.random() * 3;
+  const shut = b.hurt > 0 || b.blind > 0 || b.out || b.blink < 0;
+  b.parts.eyes.forEach(e => {e.scale.y = shut ? 0.25 : 1.25; e.scale.x = shut ? 1.25 : 1});
+  if (!b.out) return;
+  if ((b.leaving -= dt) <= 0){b.group.visible = false; return}
+  const k = b.leaving / 0.6; b.group.rotation.y += dt * 16; b.group.position.y = (1 - k) * 0.35; b.group.scale.setScalar(Math.max(0.01, Math.min(1, k * 1.6)));
+}
 function playBots(dt){
+  for (const b of bots) animateBot(b, dt);
   if (S.waveBreak !== null){S.waveBreak -= dt; if (S.waveBreak <= 0){S.waveBreak = null; nextWave()} return}
   const me = camera.position.clone().setY(0);
   const look = V(); camera.getWorldDirection(look);
@@ -578,21 +816,20 @@ function playBots(dt){
     b.group.rotation.y = Math.atan2(-toMe.x, -toMe.z);
     const crouch = b.role === 'hider' && b.mode === 'cover' ? 1 : 0;
     b.crouch += (crouch - b.crouch) * Math.min(1, dt * 8);
-    b.group.scale.y = 1 - 0.35 * b.crouch;
+    const squash = Math.sin(b.hurt / 0.35 * Math.PI) * 0.14; b.group.scale.set(1 + squash, (1 - 0.35 * b.crouch) * (1 - squash), 1 + squash);
     b.group.position.y = Math.abs(Math.sin(S.clock * 9 + b.fireIn)) * 0.02 * (len > 0.1 ? 1 : 0);
     // Shoot.
     b.blind -= dt;
     b.fireIn -= dt;
     if (b.fireIn <= 0 && !S.down && b.blind <= 0 && !(b.role === 'hider' && b.mode === 'cover')){
       b.fireIn = R.fireEvery * (0.8 + Math.random() * 0.4);
-      const from = pos.clone().setY(0.62 * b.group.scale.y + 0.05);
+      b.group.updateMatrixWorld(true); const from = b.parts.tip.getWorldPosition(V());
       const chest = camera.position.clone().add(new THREE.Vector3(0, -0.25, 0));
       if (!lineOfSight(from, chest)) continue;
       const chance = Math.min(0.85, Math.max(0.05, R.accuracy * (dist <= 2 ? 1 : Math.max(0.35, 1 - (dist - 2) * 0.12)) * S.skill));
       const hits = Math.random() < chance && S.smoke <= 0 && S.shield <= 0;
       const end = hits ? chest : chest.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6, 0));
-      beam(from, end, ROLES[b.role].color, 0.12);
-      if (hits) takeHit(b);
+      beam(from, end, ROLES[b.role].color, () => {if (hits && S.playing && !S.down) takeHit(b)});
     }
   }
   if (bots.length && bots.every(b => b.out)){
@@ -614,12 +851,12 @@ function takeHit(b){
 // ===== Magazines on the floor (playClipDrops in PartyMatch+Combat.swift) =====
 function makeClipDrop(at){
   const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(T.clipReach * 0.6, 32), new THREE.MeshBasicMaterial({color:ACCENT, transparent:true, opacity:0.3}));
-  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.01; g.add(disc);
-  const clip = new THREE.Group(); clip.position.y = 0.3;
-  clip.add(new THREE.Mesh(rbox(0.06, 0.15, 0.035, 0.008), mat(0x1f1f1f, {roughness:0.55})));
-  [-0.031, 0.031].forEach(x => {const s = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.11, 0.012), glowMat(ACCENT)); s.position.x = x; clip.add(s)});
-  const top = new THREE.Mesh(rbox(0.04, 0.02, 0.022, 0.006), glowMat(ACCENT)); top.position.y = 0.085; clip.add(top);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(T.clipReach * 0.6, 32), new THREE.MeshBasicMaterial({color:lin(LASER), transparent:true, opacity:0.4, toneMapped:false, depthWrite:false}));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.02; g.add(disc);
+  const clip = new THREE.Group(); clip.position.y = 0.32; const up = {turn:[Math.PI / 2, 0, 0], receive:false}; // a power cell: light in a glass jar
+  put(clip, capsule(0.036, 0.15), glowMat(LASER), 0, -0.075, 0, up); put(clip, turned([[0, 0.05], [0.14, 0.05]]), glass, 0, -0.07, 0, up);
+  [-1, 1].forEach(s => {put(clip, turned([[0, 0], [0, 0.048], [0.008, 0.056], [0.03, 0.056], [0.038, 0.048], [0.038, 0]]), plastic(0xffc832), 0, s * 0.085 - 0.019, 0, up)}); put(clip, ball(0.02), plastic(0xf6f7ff), 0, 0.112, 0);
+  bake(clip); clip.add(halo(LASER, 0.5, 0.45));
   g.add(clip); g.position.copy(at); scene.add(g);
   return {group:g, clip, pos:at.clone()};
 }
@@ -641,7 +878,7 @@ function playClips(dt){
   if (S.clipDropIn <= 0){S.clipDropIn = T.clipDropEvery; if (clips.length < T.clipsOnFloor) clips.push(makeClipDrop(randomSpot(here)))}
   for (let k = clips.length - 1; k >= 0; k--){
     const c = clips[k];
-    c.clip.position.y = 0.3 + 0.04 * Math.sin(S.clock * 3 + k);
+    c.clip.position.y = 0.32 + 0.04 * Math.sin(S.clock * 3 + k);
     c.clip.rotation.y = S.clock * 1.8;
     if (Math.hypot(here.x - c.pos.x, here.z - c.pos.z) >= T.clipReach) continue;
     if (!(S.pouch.addClip() || S.stowed.addClip())){if (S.clock - S.fullAt > 4){S.fullAt = S.clock; say('مخازنك فُل')} continue}
@@ -826,14 +1063,13 @@ function frame(now){
     if (S.time <= 0) finish();
   } else if (motion.on) camera.quaternion.copy(motion.turn).multiply(motion.q);
   else camera.rotation.set(S.pitch, S.yaw += dt * 0.08, 0);
-  for (let i = beams.length - 1; i >= 0; i--){if ((beams[i].life -= dt) <= 0){scene.remove(beams[i].m); beams[i].m.geometry.dispose(); beams.splice(i, 1)}}
-  for (let i = bursts.length - 1; i >= 0; i--){const b = bursts[i]; b.life -= dt; b.v.y -= 3 * dt; b.m.position.add(b.v.clone().multiplyScalar(dt)); if (b.life <= 0){scene.remove(b.m); bursts.splice(i, 1)}}
+  moveBeams(dt); moveWaves(dt); moveBursts(dt);
   for (let i = splats.length - 1; i >= 0; i--){
     const s = splats[i]; s.t += dt / 0.6;
     s.ball.position.lerpVectors(s.from, s.to, Math.min(1, s.t)); s.ball.position.y += Math.sin(Math.min(1, s.t) * Math.PI) * 0.5;
     if (s.t >= 1){
       scene.remove(s.ball); splats.splice(i, 1);
-      burst(s.to.clone().setY(0.3), [0xd8697a, 0xe8b84a, 0x4aa3df, 0x5dbb8a], 30, 0.9);
+      burst(s.to.clone().setY(0.3), [0xff5d73, 0xffd058, 0x22b4dd, 0x5fd39a], 34, 0.9);
       // Robots in the splash can't see to shoot for a moment.
       bots.forEach(b => {if (!b.out && b.group.position.distanceTo(s.to.clone().setY(0)) < T.splatRadius) b.blind = 3});
     }
@@ -844,9 +1080,15 @@ function frame(now){
   drawHud();
   renderer.render(scene, camera);
 }
-function loop(now){frame(now); requestAnimationFrame(loop)}
+// Slower devices get a softer picture rather than a slower game.
+let slow = 0, seen = performance.now();
+function loop(now){
+  const took = now - seen; seen = now;
+  if (took < 200){slow = took > 24 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 20 && sharpness > 1){slow = 0; sharpness = Math.max(1, sharpness - 0.35); renderer.setPixelRatio(sharpness); resize()}}
+  frame(now); requestAnimationFrame(loop);
+}
 // For testing without a visible screen: move the game on by n frames.
-window.trial = {PLACE, S, camera, motion, walk, STEP, get bots(){return bots}, get clips(){return clips}};
+window.trial = {PLACE, renderer, scene, sun, shoot:fireLaser, S, camera, motion, walk, STEP, get bots(){return bots}, get clips(){return clips}};
 window.trialStep = n => {for (let i = 0; i < n; i++) frame(last + 1000 / 60)};
 function finish(){
   S.playing = false; S.holding = false; setZoom(false);
