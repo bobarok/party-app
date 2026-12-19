@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>تجربة مسدس الليزر</title>
+<meta name="claude:search" content="A playable first-person laser tag trial in a 3D living room: turn the iPad or iPhone to look around and take steps to walk, hold a laser pistol or rifle in gloved hands, shoot practice robots that hide behind crates, reload magazines and pick new ones up from the floor. Dark game screen with an ammo counter, energy bar, aim zoom and fire button, in Arabic. Similar to AR shooter and laser tag games.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14161b;--panel:rgba(20,22,27,.78);--edge:rgba(255,255,255,.08);--ink:#f3f5f8;--muted:#a3abb9;--line:#353a45;--red:#ff5a66;--gold:#e8b84a;--green:#4cc38a;--accent:#d8697a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;inset:0;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px}
+.top{display:flex;gap:10px;align-items:flex-start;direction:ltr}
+.top .sp{flex:1}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;direction:rtl}
+.panel small{display:block;font-size:13px;color:var(--muted)}
+.panel b{display:block;font-size:22px;font-weight:700;direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.bar{width:92px;height:5px;border-radius:3px;background:var(--line);margin-top:3px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--green)}
+#toast{align-self:center;background:var(--panel);border-radius:99px;padding:8px 16px;font-weight:700;opacity:0;transition:opacity .2s,transform .2s;transform:translateY(-8px)}
+#toast.on{opacity:1;transform:none}
+#guide{align-self:center;display:none;gap:12px;align-items:center;background:var(--panel);border-radius:12px;padding:8px 14px}
+#guide svg{width:28px;height:28px;color:var(--green)}
+#guide small{display:block;color:var(--muted);font-size:13px}
+.bottom{margin-top:auto;display:flex;align-items:flex-end;gap:12px;direction:ltr}
+.bottom .sp{flex:1}
+button{font:inherit;color:inherit;pointer-events:auto;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#clip{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:10px;text-align:left;width:118px}
+#clip .name{font-size:13px;color:var(--muted);direction:rtl;text-align:right}
+#clip .count{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+#clip .count span{font-size:14px;font-weight:700;color:var(--muted)}
+#clip .fill{width:96px;height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0}
+#clip .fill i{display:block;height:100%;background:var(--accent)}
+#clip .mags{display:flex;gap:4px;align-items:center;width:96px}
+#clip .mags u{width:9px;height:15px;border-radius:2px;background:var(--line)}
+#clip .mags u.on{background:#fff}
+#clip .mags svg{margin-left:auto;width:16px;height:16px}
+#clip .act{font-size:13px;margin-top:3px;direction:rtl;text-align:right}
+.items{display:flex;gap:10px;align-items:flex-end}
+.item{width:60px;height:60px;border-radius:14px;background:var(--panel);border:2px solid var(--ink);display:grid;place-items:center;position:relative}
+.item svg{width:26px;height:26px}
+.item em{position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;border-radius:10px;font:700 12px/20px Rubik;font-style:normal;color:#fff;text-align:center}
+.item.off{opacity:.45;filter:saturate(0)}
+.item .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#fire{width:96px;height:96px;border-radius:50%;background:var(--accent);border:4px solid #fff;display:grid;place-items:center;box-shadow:0 6px 10px rgba(0,0,0,.45);transition:transform .08s}
+#fire.held{transform:scale(.9)}
+#fire.off{filter:saturate(0);opacity:.6}
+#fire svg{width:40px;height:40px}
+#reticle{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;pointer-events:none}
+#scope{position:absolute;inset:0;pointer-events:none;display:none;background:radial-gradient(circle at center,transparent 0 31vmin,rgba(0,0,0,.55) 31.3vmin 100%)}
+#scope:after{content:"";position:absolute;left:50%;top:50%;width:62vmin;height:62vmin;margin:-31vmin;border-radius:50%;border:2px solid rgba(255,255,255,.7)}
+#glow{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle,transparent 30%,rgba(255,40,60,.75))}
+#haze{position:absolute;inset:0;pointer-events:none;opacity:0;background:rgba(235,235,240,.55);transition:opacity .4s}
+.card{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,11,14,.55);padding:20px}
+.card>div{background:rgba(30,33,40,.95);border:1px solid var(--line);border-radius:20px;padding:22px;max-width:460px;width:100%;text-align:center;display:grid;gap:12px}
+.card h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
+.card p{margin:0;color:var(--muted);font-size:16px}
+.card .go{background:var(--accent);color:#fff;font-weight:700;font-size:18px;border-radius:14px;padding:14px;min-height:48px}
+.card .note{font-size:13px}
+.keys{font-size:13px;color:var(--muted)}
+#down{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:14px;background:rgba(30,33,40,.92);border:3px solid var(--red);border-radius:20px;padding:14px 22px;pointer-events:none}
+#down b{display:block;font-size:22px;font-weight:800}
+#down svg{width:34px;height:34px;color:var(--red)}
+.tall,.touch{display:none}
+@media (pointer:coarse){.card .touch{display:block}.card .mouse{display:none}}
+@media (max-width:640px){
+  .tall{display:block}
+  .hud{padding-left:10px;padding-right:10px}
+  .top{gap:6px}.panel{padding:6px 9px}.panel b{font-size:18px}.bar{width:64px}
+  .bottom{gap:8px}
+  .items{display:grid;grid-template-columns:52px 52px;gap:8px}.item{width:52px;height:52px}
+  #fire{width:88px;height:88px}
+}
+@media (prefers-reduced-motion:reduce){#toast,#fire,#haze{transition:none}}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view" aria-label="غرفة ثلاثية الأبعاد فيها روبوتات"></canvas>
+  <div id="scope"></div>
+  <div id="glow"></div>
+  <div id="haze"></div>
+  <svg id="reticle" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="3.5" fill="#d8697a"/></svg>
+  <div class="hud">
+    <div class="top">
+      <div class="panel"><small>الطاقة</small><b id="energy">100</b><div class="bar"><i id="energyBar" style="width:100%"></i></div></div>
+      <div class="sp"></div>
+      <div class="panel"><small>الوقت</small><b id="time">3:00</b></div>
+      <div class="sp"></div>
+      <div class="panel"><small>الموجة</small><b id="wave">1</b></div>
+      <div class="panel"><small>نقاطك</small><b id="score">0</b></div>
+    </div>
+    <div id="toast"></div>
+    <div id="guide"><svg id="guideArrow" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 20 21 12 16 4 21z"/></svg><div><b>أقرب مخزن</b><small id="guideDist"></small></div></div>
+    <div class="bottom">
+      <button id="clip" aria-label="تعبئة">
+        <div class="name" id="gunName">مسدس ليزر</div>
+        <div class="count"><b id="inClip">12</b><span id="clipSize">/12</span></div>
+        <div class="fill"><i id="clipFill" style="width:100%"></i></div>
+        <div class="mags" id="mags"></div>
+        <div class="act" id="clipAct">تعبئة</div>
+      </button>
+      <div class="sp"></div>
+      <div class="items">
+        <button class="item" id="aimBtn" aria-label="تقريب"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6M10 7v6M7 10h6"/></svg><span class="lb">تقريب</span></button>
+        <button class="item" id="switchBtn" aria-label="بدّل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg><span class="lb">بدّل</span></button>
+        <button class="item" id="bombBtn" aria-label="قنبلة ألوان" style="border-color:var(--gold);color:var(--gold)"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="7"/><path d="M14 4h4v3h-4z"/></svg><em id="bombs" style="background:var(--gold)">2</em><span class="lb">قنبلة ألوان</span></button>
+        <button class="item" id="smokeBtn" aria-label="قنبلة دخان" style="border-color:var(--muted);color:var(--muted)"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="14" r="5"/><circle cx="15" cy="11" r="6"/><circle cx="17" cy="16" r="4"/></svg><em id="smokes" style="background:var(--muted)">1</em><span class="lb">قنبلة دخان</span></button>
+      </div>
+      <button id="fire" aria-label="إطلاق"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="#fff"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
+    </div>
+  </div>
+  <div id="down"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><div><b>طاقتك خلصت!</b><span id="downText"></span></div></div>
+  <div class="card" id="start"><div>
+    <h1>تجربة مسدس الليزر</h1>
+    <p>نفس السلاح والأرقام اللي بالتطبيق: مسدس (12 طلقة، ضربته أقوى) ورشاش (30 طلقة، اضغط مطوّل عشان يرمي). المخازن تطلع على الأرض، امشِ عليها عشان تاخذها.</p>
+    <p class="touch">لف الجهاز عشان تشوف حولك، وامشِ بخطوات حقيقية عشان تتقدم باتجاه نظرك. تقدر تمشي مكانك بعد.</p>
+    <p class="touch note">أول ما تضغط ابدأ، اسمح بالحركة والاتجاه. وانتبه للي قدامك وإنت تمشي.</p>
+    <p class="keys mouse">على الكمبيوتر: اسحب الشاشة عشان تلف، WASD للمشي، مسافة للإطلاق، R للتعبئة، Q للتبديل.</p>
+    <p class="tall note">إذا تقدر لف الجهاز بالعرض، اللعب أريح.</p>
+    <button class="go" id="go">ابدأ</button>
+    <p class="note">هني الغرفة مرسومة والمشي ينحسب من خطواتك. بالتطبيق الكاميرا تشوف بيتك وتتبع مكانك بالضبط.</p>
+  </div></div>
+  <div class="card" id="noMotion" style="display:none"><div>
+    <h1>الحركة مو مسموحة</h1>
+    <p id="noMotionText"></p>
+    <button class="go" id="retry">جرّب مرة ثانية</button>
+  </div></div>
+  <div class="card" id="over" style="display:none"><div>
+    <p>خلصت الجولة</p>
+    <h1 id="finalScore">0</h1>
+    <p id="finalText"></p>
+    <button class="go" id="again">جولة ثانية</button>
+  </div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// ===== Rules: the same numbers as the app (PartyRules.swift, BotBrain.swift) =====
+const T = {energy:100, damage:20, downTime:5, shieldTime:2, range:12, bombs:2, smokes:1, smokeTime:6, bombDistance:2.5, splatRadius:1.5, knockoutBonus:2, aimZoom:1.6, clipDropEvery:12, clipsOnFloor:2, clipReach:0.6, round:180, breather:2.5, clearBonus:2};
+const MODELS = {
+  pistol:{clip:12, damage:20, interval:1/3, reload:1.2, auto:false, name:'مسدس ليزر'},
+  rifle:{clip:30, damage:9, interval:0.12, reload:2, auto:true, name:'رشاش ليزر'}
+};
+const START_SPARES = 2, MAX_SPARES = 4;
+class Pouch {
+  constructor(model, spares = START_SPARES){this.model = model; this.inClip = MODELS[model].clip; this.spares = spares; this.reloadLeft = 0}
+  get m(){return MODELS[this.model]}
+  get reloading(){return this.reloadLeft > 0}
+  get canFire(){return !this.reloading && this.inClip > 0}
+  get low(){return this.inClip <= Math.floor(this.m.clip / 4)}
+  get out(){return this.inClip === 0 && this.spares === 0 && !this.reloading}
+  get canReload(){return !this.reloading && this.inClip < this.m.clip && this.spares > 0}
+  get full(){return this.spares >= MAX_SPARES}
+  get progress(){return this.reloading ? 1 - this.reloadLeft / this.m.reload : 1}
+  fire(){if (!this.canFire) return false; this.inClip--; if (this.inClip === 0) this.reload(); return true}
+  reload(){if (!this.canReload) return false; this.reloadLeft = this.m.reload; return true}
+  advance(dt){if (!this.reloading) return false; this.reloadLeft -= dt; if (this.reloadLeft > 0) return false; this.reloadLeft = 0; this.spares--; this.inClip = this.m.clip; return true}
+  cancel(){this.reloadLeft = 0}
+  addClip(){if (this.full) return false; this.spares++; if (this.inClip === 0) this.reload(); return true}
+  refill(){this.reloadLeft = 0; this.inClip = this.m.clip; this.spares = Math.max(this.spares, START_SPARES)}
+}
+const ROLES = {
+  rusher:{name:'المهاجم', color:0xe39a4f, keepAway:1.5, speed:0.9, accuracy:0.3, fireEvery:1.1, dodge:0.35},
+  sniper:{name:'القنّاص', color:0x8c7ae6, keepAway:3.2, speed:0.5, accuracy:0.5, fireEvery:1.8, dodge:0.2},
+  hider:{name:'المتخبّي', color:0x5dbb8a, keepAway:2.3, speed:0.7, accuracy:0.38, fireEvery:1.4, dodge:0.3}
+};
+const TEAM = ['rusher', 'hider', 'sniper'];
+
+// ===== Screen =====
+const $ = id => document.getElementById(id);
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2622);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 60);
+camera.rotation.order = 'YXZ';
+const H_FOV = 63 * Math.PI / 180; // the iPhone camera's view across, in landscape
+let zoom = 1;
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = 2 * Math.atan(Math.tan(H_FOV / 2) / Math.max(camera.aspect, 1) / zoom) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// ===== A living room =====
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a4a3a, 0.62));
+const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(2, 4, 3); scene.add(sun);
+const lamp = new THREE.PointLight(0xffd9a0, 0.6, 9); lamp.position.set(-2.8, 1.8, -3.6); scene.add(lamp);
+function canvasTexture(w, h, draw, repeat){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  if (repeat){t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1])}
+  return t;
+}
+const floorTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#e9e4dc'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(120,110,100,.35)'; g.lineWidth = 2;
+  for (let i = 0; i <= 2; i++){g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, h); g.moveTo(0, i * 128); g.lineTo(w, i * 128); g.stroke()}
+  for (let k = 0; k < 40; k++){g.fillStyle = `rgba(150,140,130,${Math.random() * .08})`; g.fillRect(Math.random() * w, Math.random() * h, 40, 3)}
+}, [8, 8]);
+const rugTex = canvasTexture(512, 360, (g, w, h) => {
+  g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d6b884'; g.lineWidth = 10; g.strokeRect(22, 22, w - 44, h - 44);
+  g.lineWidth = 4; g.strokeRect(46, 46, w - 92, h - 92);
+  g.fillStyle = '#caa874';
+  for (let x = 70; x < w - 60; x += 34) for (let y = 70; y < h - 60; y += 34){g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill()}
+  g.beginPath(); g.ellipse(w / 2, h / 2, 90, 60, 0, 0, 7); g.lineWidth = 8; g.strokeStyle = '#e8d3a8'; g.stroke();
+});
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({color, roughness:0.8, metalness:0}, o));
+const glowMat = color => new THREE.MeshBasicMaterial({color});
+const ROOM = {minX:-4, maxX:4, minZ:-5.5, maxZ:3};
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.maxX - ROOM.minX, ROOM.maxZ - ROOM.minZ), mat(0xffffff, {map:floorTex, roughness:0.55}));
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, (ROOM.minZ + ROOM.maxZ) / 2); scene.add(floor);
+const rug = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.1), mat(0xffffff, {map:rugTex}));
+rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.005, -2.2); scene.add(rug);
+const solids = []; // things shots stop at
+function box(w, h, d, color, x, y, z, o){const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, o)); m.position.set(x, y, z); scene.add(m); return m}
+const wallColor = 0xf1ece4;
+[[8, 2.7, 0.1, 0, 1.35, ROOM.minZ], [8, 2.7, 0.1, 0, 1.35, ROOM.maxZ], [0.1, 2.7, 8.5, ROOM.minX, 1.35, -1.25], [0.1, 2.7, 8.5, ROOM.maxX, 1.35, -1.25]]
+  .forEach(([w, h, d, x, y, z]) => solids.push(box(w, h, d, wallColor, x, y, z)));
+box(8, 0.1, 0.12, 0xd8d0c4, 0, 0.05, ROOM.minZ + 0.06);
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(8, 8.5), mat(0xfaf7f2)); ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, 2.7, -1.25); scene.add(ceiling);
+// Sofa, TV, door, plant, lamp: something to hide behind and something to look at.
+const furniture = [];
+function sofa(x, z, rot){
+  const g = new THREE.Group(); const c = 0x8a7350;
+  [[2.1, 0.42, 0.85, 0, 0.21, 0], [2.1, 0.5, 0.22, 0, 0.62, 0.32], [0.22, 0.6, 0.85, -0.95, 0.3, 0], [0.22, 0.6, 0.85, 0.95, 0.3, 0]].forEach(([w, h, d, px, py, pz]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(px, py, pz); g.add(m)});
+  [[-0.55, 0.62, 0.15, 0xe6dccb], [0.55, 0.62, 0.15, 0xcfb08a]].forEach(([px, py, pz, cc]) => {const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.14), mat(cc)); m.position.set(px, py, pz); m.rotation.x = -0.2; g.add(m)});
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); g.traverse(m => m.isMesh && solids.push(m));
+  furniture.push({x, z, r:0.9});
+}
+sofa(-2.3, -4.6, 0); sofa(3.4, -2.2, Math.PI / 2);
+const tv = box(1.5, 0.85, 0.05, 0x111111, 0.6, 1.45, ROOM.minZ + 0.08);
+const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.78), new THREE.MeshBasicMaterial({map:canvasTexture(256, 140, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f0a640'); gr.addColorStop(1, '#3a1d6b'); g.fillStyle = gr; g.fillRect(0, 0, w, h)})}));
+tvScreen.position.set(0.6, 1.45, ROOM.minZ + 0.11); scene.add(tvScreen);
+box(1.6, 0.4, 0.4, 0xffffff, 0.6, 0.2, ROOM.minZ + 0.25, {roughness:0.5});
+box(0.9, 2.1, 0.06, 0x6e4a2c, ROOM.minX + 0.04, 1.05, 0.6).rotation.y = Math.PI / 2;
+const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.35, 16), mat(0xffffff)); pot.position.set(-3.5, 0.18, -2.8); scene.add(pot);
+for (let i = 0; i < 9; i++){const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), mat(0x3f8a3a)); leaf.scale.set(1, 2.2, 0.35); leaf.position.set(-3.5 + Math.cos(i) * 0.15, 0.75 + (i % 3) * 0.18, -2.8 + Math.sin(i) * 0.15); leaf.rotation.set(Math.sin(i) * 0.6, i, Math.cos(i) * 0.6); scene.add(leaf)}
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.5, 8), mat(0x222222)); pole.position.set(-2.8, 0.75, -3.6); scene.add(pole);
+const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.3, 20, 1, true), mat(0xf3e3c4, {side:THREE.DoubleSide, emissive:0x5a4520})); shade.position.set(-2.8, 1.6, -3.6); scene.add(shade);
+
+// ===== Practice crates (BotTuning: 3 crates, 0.72 m high) =====
+const crates = [];
+function placeCrates(){
+  crates.forEach(c => scene.remove(c.mesh)); crates.length = 0;
+  const crateMat = mat(0xa8773f, {roughness:0.9}), band = mat(0x6d4a22);
+  for (let i = 0; i < 3; i++){
+    let p;
+    for (let t = 0; t < 30; t++){
+      const a = -Math.PI / 2 + (i - 1) * 0.9 + (Math.random() - 0.5) * 0.5, d = 1.5 + Math.random();
+      p = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 0.4);
+      if (crates.every(c => c.pos.distanceTo(p) > 1)) break;
+    }
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.6), crateMat); m.position.y = 0.36; g.add(m);
+    [0.1, 0.62].forEach(y => {const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.62), band); b.position.y = y; g.add(b)});
+    g.position.copy(p); g.rotation.y = Math.random(); scene.add(g);
+    crates.push({mesh:g, solid:m, pos:p, r:0.42});
+  }
+}
+
+// ===== Rounded boxes, like Meshes.box(size:cornerRadius:) =====
+const geoCache = {};
+function rbox(w, h, d, r){
+  r = Math.min(r, Math.min(w, h, d) / 2);
+  const key = [w, h, d, r].join();
+  if (geoCache[key]) return geoCache[key];
+  const g = new THREE.BoxGeometry(w, h, d, r > 0 ? 4 : 1, r > 0 ? 4 : 1, r > 0 ? 4 : 1);
+  if (r > 0){
+    const p = g.attributes.position, v = new THREE.Vector3(), lim = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r), neg = lim.clone().negate();
+    for (let i = 0; i < p.count; i++){
+      v.fromBufferAttribute(p, i); const c = v.clone().clamp(neg, lim); const off = v.clone().sub(c);
+      if (off.lengthSq() > 1e-12) off.setLength(r); v.copy(c).add(off); p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+  }
+  return geoCache[key] = g;
+}
+
+// ===== The blaster in your hands: the same parts as Blaster.swift =====
+const ACCENT = 0xd8697a;
+// Where the grip sits on the screen, and how wide the screen is (in metres) where the blaster is:
+// the blaster stands back until the screen there is that wide, so it fills the same share of the
+// screen's width on a wide iPhone and on a squarer iPad.
+// aim: how far ahead the barrel points; nearer turns it in more, so you see its side.
+const PLACE = {pistol:{x:0.68, y:0.86, w:0.5, aim:1.2}, rifle:{x:0.72, y:0.9, w:0.78, aim:1.6}};
+function makeBlaster(kind){
+  const root = new THREE.Group(), built = new THREE.Group(); root.add(built);
+  const metal = mat(0x575757, {roughness:0.38, metalness:0.6}), polymer = mat(0x1c1c1c, {roughness:0.6}), glove = mat(0x0f0f0f, {roughness:0.85});
+  const sleeve = mat(0x2b303d, {roughness:0.9}), glow = glowMat(ACCENT);
+  const part = (s, m, at, round = 0.004, tilt = 0) => {const p = new THREE.Mesh(rbox(s[0], s[1], s[2], round), m); p.position.set(at[0], at[1], at[2]); if (tilt) p.rotation.x = tilt; built.add(p)};
+  const dot = (r, m, at) => {const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), m); p.position.set(at[0], at[1], at[2]); built.add(p)};
+  const gripHand = () => {
+    part([0.046, 0.075, 0.05], glove, [0.002, -0.05, 0.014], 0.018, -0.25);
+    for (let i = 0; i < 3; i++) part([0.04, 0.017, 0.02], glove, [0.001, -0.03 - i * 0.02, -0.018 + i * 0.005], 0.008, -0.25);
+    part([0.013, 0.014, 0.05], glove, [0.018, -0.008, -0.036], 0.006);
+    part([0.014, 0.016, 0.055], glove, [-0.021, -0.004, -0.022], 0.007);
+    part([0.052, 0.056, 0.12], sleeve, [0.004, -0.085, 0.08], 0.022, 0.55);
+  };
+  let tip, flashR;
+  if (kind === 'pistol'){
+    part([0.032, 0.034, 0.185], metal, [0, 0.028, -0.07], 0.006);
+    part([0.03, 0.02, 0.14], polymer, [0, 0.004, -0.055], 0.005);
+    [-0.0165, 0.0165].forEach(x => part([0.0015, 0.005, 0.13], glow, [x, 0.03, -0.085], 0));
+    part([0.026, 0.026, 0.012], polymer, [0, 0.028, -0.166], 0.006);
+    dot(0.009, glow, [0, 0.028, -0.172]);
+    [-0.008, 0.008].forEach(x => part([0.007, 0.01, 0.01], polymer, [x, 0.049, 0.012], 0.002));
+    part([0.006, 0.01, 0.008], glow, [0, 0.049, -0.15], 0);
+    part([0.008, 0.006, 0.045], polymer, [0, -0.022, -0.045], 0.002);
+    part([0.008, 0.02, 0.006], polymer, [0, -0.013, -0.066], 0.002);
+    part([0.028, 0.095, 0.036], polymer, [0, -0.045, 0.005], 0.008, -0.22);
+    gripHand();
+    part([0.05, 0.05, 0.062], glove, [-0.03, -0.062, 0.004], 0.02);
+    part([0.052, 0.056, 0.12], sleeve, [-0.05, -0.09, 0.075], 0.022, 0.55);
+    tip = [0, 0.028, -0.18]; flashR = 0.03;
+  } else {
+    part([0.04, 0.055, 0.2], metal, [0, 0.03, -0.06], 0.008);
+    part([0.038, 0.045, 0.2], polymer, [0, 0.032, -0.26], 0.01);
+    [-0.0195, 0.0195].forEach(x => {for (let i = 0; i < 4; i++) part([0.0015, 0.006, 0.025], glow, [x, 0.036, -0.2 - i * 0.035], 0)});
+    part([0.018, 0.018, 0.07], metal, [0, 0.032, -0.39], 0.006);
+    part([0.03, 0.03, 0.018], polymer, [0, 0.032, -0.425], 0.008);
+    dot(0.011, glow, [0, 0.032, -0.433]);
+    part([0.022, 0.01, 0.2], polymer, [0, 0.062, -0.1], 0.002);
+    part([0.034, 0.034, 0.06], polymer, [0, 0.084, -0.06], 0.01);
+    dot(0.007, glow, [0, 0.084, -0.091]);
+    part([0.026, 0.085, 0.042], polymer, [0, -0.035, -0.1], 0.006, 0.18);
+    [-0.0135, 0.0135].forEach(x => part([0.0015, 0.05, 0.01], glow, [x, -0.035, -0.1], 0, 0.18));
+    part([0.028, 0.08, 0.034], polymer, [0, -0.035, 0.01], 0.008, -0.25);
+    part([0.03, 0.05, 0.09], polymer, [0, 0.022, 0.09], 0.01);
+    gripHand();
+    part([0.05, 0.03, 0.085], glove, [0, -0.002, -0.25], 0.014);
+    part([0.014, 0.035, 0.075], glove, [0.023, 0.018, -0.25], 0.007);
+    part([0.014, 0.03, 0.07], glove, [-0.023, 0.016, -0.25], 0.007);
+    part([0.055, 0.055, 0.15], sleeve, [-0.035, -0.07, -0.17], 0.022, 0.6);
+    tip = [0, 0.032, -0.44]; flashR = 0.034;
+  }
+  const tipObj = new THREE.Object3D(); tipObj.position.set(...tip); root.add(tipObj);
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(flashR, 12, 8), glowMat(ACCENT)); flash.position.set(...tip); flash.visible = false; root.add(flash);
+  root.matrixAutoUpdate = false;
+  scene.add(root);
+  return {kind, root, tip:tipObj, flash, kick:0, flashLeft:0};
+}
+let blaster = null;
+const V = () => new THREE.Vector3();
+function screenDir(sx, sy){return new THREE.Vector3(sx * 2 - 1, -(sy * 2 - 1), 0.5).unproject(camera).sub(camera.position).normalize()}
+function updateBlaster(dt){
+  const show = S.playing && !S.down && !S.aiming;
+  if (blaster && blaster.kind !== S.gun){scene.remove(blaster.root); blaster = null}
+  if (!blaster) blaster = makeBlaster(S.gun);
+  blaster.root.visible = show;
+  if (!show) return;
+  const b = blaster, pl = PLACE[S.gun];
+  b.kick = Math.max(0, b.kick - dt * 7);
+  if (b.flashLeft > 0){b.flashLeft -= dt; b.flash.scale.setScalar(0.6 + b.flashLeft * 8); if (b.flashLeft <= 0) b.flash.visible = false}
+  const half = screenDir(0, 0.5).angleTo(screenDir(1, 0.5)) / 2;
+  const hand = camera.position.clone().add(screenDir(pl.x, pl.y).multiplyScalar(pl.w * Math.min(1, 0.45 + 0.55 * camera.aspect) / (2 * Math.tan(half))));
+  const aim = camera.position.clone().add(screenDir(0.5, 0.5).multiplyScalar(pl.aim));
+  const up = screenDir(0.5, 0).sub(screenDir(0.5, 1)).normalize();
+  const dip = S.pouch.reloading ? Math.sin(Math.min(1, Math.max(0, S.pouch.progress)) * Math.PI) : 0;
+  const shake = b.kick;
+  const forward = aim.clone().sub(hand).normalize().add(up.clone().multiplyScalar(0.22 * shake - 0.9 * dip)).normalize();
+  const pos = hand.clone().sub(forward.clone().multiplyScalar(0.035 * shake)).sub(up.clone().multiplyScalar(0.05 * dip));
+  let right = forward.clone().cross(up).normalize();
+  let top = right.clone().cross(forward);
+  if (dip > 0){
+    const roll = 0.6 * dip, t2 = top.clone().multiplyScalar(Math.cos(roll)).add(right.clone().multiplyScalar(Math.sin(roll)));
+    right = right.clone().multiplyScalar(Math.cos(roll)).sub(top.clone().multiplyScalar(Math.sin(roll))); top = t2;
+  }
+  b.root.matrix.makeBasis(right, top, forward.clone().negate()).setPosition(pos);
+  b.root.matrixWorldNeedsUpdate = true;
+}
+function muzzle(){
+  if (blaster && blaster.root.visible){blaster.root.updateMatrixWorld(true); return blaster.tip.getWorldPosition(V())}
+  return camera.position.clone().add(screenDir(0.5, 0.9).multiplyScalar(0.3));
+}
+
+// ===== Robots (makeRobot in PartyMatch+Entities.swift) =====
+function makeRobot(role){
+  const g = new THREE.Group(), paint = mat(ROLES[role].color, {roughness:0.5}), dark = mat(0x242424, {roughness:0.4}), white = mat(0xffffff, {roughness:0.4});
+  const body = new THREE.Mesh(rbox(0.34, 0.46, 0.24, 0.09), paint); body.position.y = 0.57; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), paint); head.position.y = 0.97; g.add(head);
+  [-0.08, 0.08].forEach(x => {const l = new THREE.Mesh(rbox(0.1, 0.34, 0.1, 0.04), dark); l.position.set(x, 0.17, 0); g.add(l)});
+  [-1, 1].forEach(z => {
+    [-0.055, 0.055].forEach(x => {const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), dark); e.position.set(x, 1, z * 0.14); g.add(e)});
+    const badge = new THREE.Mesh(rbox(0.1, 0.1, 0.01, 0.005), white); badge.position.set(0, 0.62, z * 0.125); g.add(badge);
+  });
+  if (role === 'sniper'){
+    const a = new THREE.Mesh(rbox(0.02, 0.2, 0.02, 0.008), dark); a.position.set(0.07, 1.2, 0); g.add(a);
+    const t = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), glowMat(0xd8697a)); t.position.set(0.07, 1.31, 0); g.add(t);
+  }
+  if (role === 'hider'){const r = new THREE.Mesh(rbox(0.05, 0.06, 0.3, 0.025), white); r.position.set(0, 1.12, 0); g.add(r)}
+  const gun = new THREE.Mesh(rbox(0.05, 0.05, 0.22, 0.015), dark); gun.position.set(0.2, 0.62, -0.1); g.add(gun);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.2, 10), new THREE.MeshBasicMaterial({visible:false})); hit.position.y = 0.6; g.add(hit);
+  scene.add(g);
+  return {group:g, paint, hit};
+}
+
+// ===== State =====
+const S = {};
+let bots = [], clips = [], beams = [], bursts = [], splats = [];
+function reset(){
+  Object.assign(S, {playing:false, over:false, time:T.round, energy:T.energy, down:false, downLeft:0, shield:0, smoke:0, score:0, robotsScore:0, wave:0, waveBreak:null,
+    gun:'pistol', pouch:new Pouch('pistol'), stowed:new Pouch('rifle'), bombs:T.bombs, smokes:T.smokes, aiming:false, holding:false, lastShot:-10, clock:0,
+    lowWarned:false, emptyAt:-10, fullAt:-10, clipDropIn:4, yaw:0, pitch:-0.08, stride:0, skill:1});
+  bots.forEach(b => scene.remove(b.group)); bots = [];
+  clips.forEach(c => scene.remove(c.group)); clips = [];
+  camera.position.set(0, 1.4, 0.8);
+  placeCrates();
+  setZoom(false);
+}
+
+// ===== Messages =====
+let toastTimer = 0;
+function say(text){const t = $('toast'); t.textContent = text; t.classList.add('on'); toastTimer = 1.6}
+
+// ===== Shooting =====
+const ray = new THREE.Raycaster();
+function aimRay(){ray.setFromCamera({x:0, y:0}, camera); return ray}
+function beam(from, to, color, life = 0.09){
+  const d = to.clone().sub(from), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 6), glowMat(color));
+  m.position.copy(from).add(d.clone().multiplyScalar(0.5));
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  scene.add(m); beams.push({m, life});
+}
+function burst(at, colors, count, spread){
+  for (let i = 0; i < count; i++){
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), glowMat(colors[i % colors.length]));
+    m.position.copy(at); scene.add(m);
+    bursts.push({m, v:new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5)).multiplyScalar(spread * 4), life:0.5});
+  }
+}
+function fireLaser(){
+  if (S.down || S.clock - S.lastShot < S.pouch.m.interval) return;
+  if (!S.pouch.canFire){emptyClick(); return}
+  S.lastShot = S.clock;
+  S.pouch.fire();
+  if (S.pouch.inClip > 0 && S.pouch.low && !S.lowWarned){S.lowWarned = true; say('الطلقات قليلة!')}
+  const r = aimRay();
+  const targets = bots.filter(b => !b.out).map(b => b.parts.hit);
+  const hits = r.intersectObjects([...targets, ...solids, ...crates.map(c => c.solid)], false).filter(h => h.distance > 0.05 && h.distance < T.range);
+  const first = hits[0];
+  const end = first ? first.point : r.ray.origin.clone().add(r.ray.direction.clone().multiplyScalar(T.range));
+  const start = muzzle();
+  beam(start, end, ACCENT);
+  if (blaster){blaster.kick = S.gun === 'rifle' ? 0.6 : 1; blaster.flashLeft = 0.06; blaster.flash.visible = true}
+  const bot = first && bots.find(b => b.parts.hit === first.object);
+  if (bot) hitBot(bot, S.pouch.m.damage);
+  else if (first) burst(end, [0xffffff, ACCENT], 5, 0.12);
+}
+function emptyClick(){
+  if (S.clock - S.emptyAt < 0.6) return;
+  S.emptyAt = S.clock;
+  if (S.pouch.reloading) return;
+  if (S.pouch.reload()) return;
+  if (!S.stowed.out){switchGun(); return}
+  say('خلصت الطلقات! دوّر مخزن على الأرض');
+}
+function reload(){
+  if (!S.playing || S.down) return;
+  if (!S.pouch.reload() && S.pouch.out) say('خلصت الطلقات! دوّر مخزن على الأرض');
+}
+function switchGun(){
+  if (!S.playing || S.down) return;
+  S.pouch.cancel();
+  [S.pouch, S.stowed] = [S.stowed, S.pouch];
+  S.gun = S.pouch.model;
+  if (S.pouch.inClip === 0) S.pouch.reload();
+  S.lowWarned = S.pouch.low;
+  say(MODELS[S.gun].name);
+}
+function setZoom(on){
+  S.aiming = on; zoom = on ? T.aimZoom : 1; resize();
+  $('scope').style.display = on ? 'block' : 'none';
+  $('aimBtn').style.color = on ? 'var(--accent)' : ''; $('aimBtn').style.borderColor = on ? 'var(--accent)' : '';
+}
+function hitBot(b, damage){
+  if (b.out || b.shield > 0) return;
+  b.hp -= damage;
+  const at = b.group.position.clone().setY(0.8);
+  burst(at, [0xd8697a, 0xffffff], 10, 0.3);
+  if (b.hp > 0){S.score += 1; say(`صدت ${ROLES[b.role].name}!`); return}
+  S.score += 1 + T.knockoutBonus;
+  S.skill = Math.min(1.5, S.skill + 0.07);
+  burst(at, [0xe8b84a, 0xffffff, ROLES[b.role].color], 16, 0.6);
+  say(`طفّيت ${ROLES[b.role].name}!`);
+  b.out = true; b.group.visible = false;
+}
+function throwBomb(){
+  if (!S.playing || S.down || S.bombs <= 0) return;
+  S.bombs--;
+  const f = V(); camera.getWorldDirection(f); f.y = 0; f.normalize();
+  const land = camera.position.clone().add(f.multiplyScalar(T.bombDistance)).setY(0.05);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), mat(0xd8697a, {roughness:0.3}));
+  ball.position.copy(muzzle()); scene.add(ball);
+  splats.push({ball, from:ball.position.clone(), to:land, t:0});
+  say('قنبلة ألوان!');
+}
+function useSmoke(){
+  if (!S.playing || S.down || S.smokes <= 0 || S.smoke > 0) return;
+  S.smokes--; S.smoke = T.smokeTime;
+  say('إنت داخل الدخان، محد يقدر يصيدك');
+}
+
+// ===== Robots' brain (a short version of BotBrain.swift) =====
+function lineOfSight(a, b){
+  const d = b.clone().sub(a), len = d.length();
+  ray.set(a, d.normalize()); ray.far = len - 0.1;
+  const hit = ray.intersectObjects([...crates.map(c => c.solid), ...solids], false).length > 0;
+  ray.far = Infinity; return !hit;
+}
+function nextWave(){
+  bots.forEach(b => scene.remove(b.group)); bots = [];
+  S.wave++;
+  const n = Math.min(1 + S.wave, 3);
+  for (let i = 0; i < n; i++){
+    const role = TEAM[i % 3];
+    const parts = makeRobot(role);
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, d = 3 + Math.random() * 1.2;
+    const pos = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 0.5);
+    clampRoom(pos, 0.3);
+    parts.group.position.copy(pos);
+    bots.push({role, parts, group:parts.group, hp:T.energy, out:false, shield:0, fireIn:1 + Math.random() * 1.5, side:Math.random() < 0.5 ? -1 : 1, dodge:0, mode:'advance', modeLeft:0, crouch:0, blind:0});
+    burst(pos.clone().setY(0.6), [0xffffff, ROLES[role].color], 12, 0.4);
+  }
+  if (S.wave > 1) say(`الموجة ${S.wave}!`);
+}
+function clampRoom(p, m){p.x = Math.min(ROOM.maxX - m, Math.max(ROOM.minX + m, p.x)); p.z = Math.min(ROOM.maxZ - m, Math.max(ROOM.minZ + m, p.z))}
+function pushOut(p, cx, cz, r){const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r && d > 1e-4){p.x = cx + dx / d * r; p.z = cz + dz / d * r}}
+function playBots(dt){
+  if (S.waveBreak !== null){S.waveBreak -= dt; if (S.waveBreak <= 0){S.waveBreak = null; nextWave()} return}
+  const me = camera.position.clone().setY(0);
+  const look = V(); camera.getWorldDirection(look);
+  for (const b of bots){
+    if (b.out) continue;
+    const R = ROLES[b.role], pos = b.group.position;
+    const toMe = me.clone().sub(pos), dist = toMe.length(); toMe.normalize();
+    // Sidestep when you aim at it.
+    const toBot = pos.clone().setY(0.7).sub(camera.position).normalize();
+    b.dodge -= dt;
+    if (b.dodge <= 0 && look.angleTo(toBot) < 0.2){b.dodge = 2.2; if (Math.random() < R.dodge){b.mode = 'dodge'; b.modeLeft = 0.6; b.side *= -1}}
+    let goal;
+    if (b.role === 'hider' && crates.length){
+      const c = crates.reduce((m, c) => c.pos.distanceTo(pos) < m.pos.distanceTo(pos) ? c : m);
+      const away = c.pos.clone().sub(me).setY(0).normalize();
+      b.modeLeft -= dt;
+      if (b.modeLeft <= 0){b.mode = b.mode === 'peek' ? 'cover' : 'peek'; b.modeLeft = b.mode === 'peek' ? 1.6 : 1 + Math.random() * 1.2}
+      const behind = c.pos.clone().add(away.clone().multiplyScalar(c.r + 0.32));
+      goal = b.mode === 'peek' ? behind.clone().add(new THREE.Vector3(-away.z, 0, away.x).multiplyScalar(0.55 * b.side)) : behind;
+    } else {
+      const ring = me.clone().sub(toMe.clone().multiplyScalar(R.keepAway));
+      goal = ring.add(new THREE.Vector3(-toMe.z, 0, toMe.x).multiplyScalar(0.8 * b.side * Math.sin(S.clock * 0.6 + b.fireIn)));
+      if (b.mode === 'dodge'){b.modeLeft -= dt; goal = pos.clone().add(new THREE.Vector3(-toMe.z, 0, toMe.x).multiplyScalar(b.side)); if (b.modeLeft <= 0) b.mode = 'advance'}
+    }
+    const step = goal.sub(pos).setY(0); const len = step.length();
+    const speed = R.speed * (b.mode === 'dodge' ? 2.2 : 1);
+    if (len > 0.05) pos.add(step.multiplyScalar(Math.min(1, speed * dt / len)));
+    crates.forEach(c => pushOut(pos, c.pos.x, c.pos.z, c.r + 0.25));
+    furniture.forEach(f => pushOut(pos, f.x, f.z, f.r));
+    pushOut(pos, me.x, me.z, 0.9);
+    bots.forEach(o => {if (o !== b && !o.out) pushOut(pos, o.group.position.x, o.group.position.z, 0.5)});
+    clampRoom(pos, 0.3);
+    b.group.rotation.y = Math.atan2(-toMe.x, -toMe.z);
+    const crouch = b.role === 'hider' && b.mode === 'cover' ? 1 : 0;
+    b.crouch += (crouch - b.crouch) * Math.min(1, dt * 8);
+    b.group.scale.y = 1 - 0.35 * b.crouch;
+    b.group.position.y = Math.abs(Math.sin(S.clock * 9 + b.fireIn)) * 0.02 * (len > 0.1 ? 1 : 0);
+    // Shoot.
+    b.blind -= dt;
+    b.fireIn -= dt;
+    if (b.fireIn <= 0 && !S.down && b.blind <= 0 && !(b.role === 'hider' && b.mode === 'cover')){
+      b.fireIn = R.fireEvery * (0.8 + Math.random() * 0.4);
+      const from = pos.clone().setY(0.62 * b.group.scale.y + 0.05);
+      const chest = camera.position.clone().add(new THREE.Vector3(0, -0.25, 0));
+      if (!lineOfSight(from, chest)) continue;
+      const chance = Math.min(0.85, Math.max(0.05, R.accuracy * (dist <= 2 ? 1 : Math.max(0.35, 1 - (dist - 2) * 0.12)) * S.skill));
+      const hits = Math.random() < chance && S.smoke <= 0 && S.shield <= 0;
+      const end = hits ? chest : chest.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6, 0));
+      beam(from, end, ROLES[b.role].color, 0.12);
+      if (hits) takeHit(b);
+    }
+  }
+  if (bots.length && bots.every(b => b.out)){
+    S.waveBreak = T.breather; S.score += T.clearBonus;
+    say(`خلّصت الموجة! +${T.clearBonus}`);
+  }
+}
+function takeHit(b){
+  S.energy = Math.max(0, S.energy - T.damage);
+  S.robotsScore += 1;
+  $('glow').style.opacity = 1;
+  if (S.energy > 0){say(`${ROLES[b.role].name} صادك!`); return}
+  S.robotsScore += T.knockoutBonus;
+  S.down = true; S.downLeft = T.downTime; S.holding = false; setZoom(false);
+  S.skill = Math.max(0.6, S.skill - 0.12);
+  say('طاقتك خلصت');
+}
+
+// ===== Magazines on the floor (playClipDrops in PartyMatch+Combat.swift) =====
+function makeClipDrop(at){
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(T.clipReach * 0.6, 32), new THREE.MeshBasicMaterial({color:ACCENT, transparent:true, opacity:0.3}));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.01; g.add(disc);
+  const clip = new THREE.Group(); clip.position.y = 0.3;
+  clip.add(new THREE.Mesh(rbox(0.06, 0.15, 0.035, 0.008), mat(0x1f1f1f, {roughness:0.55})));
+  [-0.031, 0.031].forEach(x => {const s = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.11, 0.012), glowMat(ACCENT)); s.position.x = x; clip.add(s)});
+  const top = new THREE.Mesh(rbox(0.04, 0.02, 0.022, 0.006), glowMat(ACCENT)); top.position.y = 0.085; clip.add(top);
+  g.add(clip); g.position.copy(at); scene.add(g);
+  return {group:g, clip, pos:at.clone()};
+}
+function randomSpot(here){
+  for (let i = 0; i < 20; i++){
+    const a = Math.random() * Math.PI * 2, d = 1.2 + Math.random() * 2.2;
+    const p = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 0.8);
+    clampRoom(p, 0.5);
+    crates.forEach(c => pushOut(p, c.pos.x, c.pos.z, c.r + 0.35));
+    furniture.forEach(f => pushOut(p, f.x, f.z, f.r + 0.3));
+    if (Math.hypot(p.x - here.x, p.z - here.z) > 1.5) return p;
+  }
+  return new THREE.Vector3(0, 0, -2);
+}
+function playClips(dt){
+  const here = camera.position;
+  S.clipDropIn -= dt;
+  if (S.pouch.out && S.stowed.out && !clips.length) S.clipDropIn = Math.min(S.clipDropIn, 1.5);
+  if (S.clipDropIn <= 0){S.clipDropIn = T.clipDropEvery; if (clips.length < T.clipsOnFloor) clips.push(makeClipDrop(randomSpot(here)))}
+  for (let k = clips.length - 1; k >= 0; k--){
+    const c = clips[k];
+    c.clip.position.y = 0.3 + 0.04 * Math.sin(S.clock * 3 + k);
+    c.clip.rotation.y = S.clock * 1.8;
+    if (Math.hypot(here.x - c.pos.x, here.z - c.pos.z) >= T.clipReach) continue;
+    if (!(S.pouch.addClip() || S.stowed.addClip())){if (S.clock - S.fullAt > 4){S.fullAt = S.clock; say('مخازنك فُل')} continue}
+    say('+1 مخزن');
+    burst(c.pos.clone().setY(0.3), [ACCENT, 0xffffff], 12, 0.4);
+    scene.remove(c.group); clips.splice(k, 1);
+  }
+}
+
+// ===== Controls =====
+const keys = {};
+const capture = (el, id) => {try {el.setPointerCapture(id)} catch (_) {}};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (!S.playing) return;
+  if (e.code === 'Space'){e.preventDefault(); if (!S.holding){S.holding = true; fireLaser()}}
+  if (e.code === 'KeyR') reload();
+  if (e.code === 'KeyQ') switchGun();
+  if (e.code === 'KeyE') setZoom(!S.aiming);
+});
+addEventListener('keyup', e => {keys[e.code] = false; if (e.code === 'Space') S.holding = false});
+let look = null;
+canvas.addEventListener('pointerdown', e => {look = {id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now()}; capture(canvas, e.pointerId)});
+canvas.addEventListener('pointermove', e => {
+  if (!look || look.id !== e.pointerId) return;
+  if (motion.on) return; // the device itself is the view
+  const k = 0.0045 / zoom;
+  S.yaw -= (e.clientX - look.x) * k; S.pitch -= (e.clientY - look.y) * k;
+  S.pitch = Math.max(-1.2, Math.min(1.2, S.pitch));
+  look.x = e.clientX; look.y = e.clientY;
+});
+canvas.addEventListener('pointerup', e => {
+  if (!look || look.id !== e.pointerId) return;
+  // A tap on the picture fires, as in the app.
+  if (Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 8 && performance.now() - look.t < 300 && S.playing) fireLaser();
+  look = null;
+});
+const fire = $('fire');
+fire.addEventListener('pointerdown', e => {e.preventDefault(); capture(fire, e.pointerId); if (!S.playing) return; if (!S.holding){S.holding = true; fireLaser()}});
+const release = () => {S.holding = false};
+fire.addEventListener('pointerup', release); fire.addEventListener('pointercancel', release);
+// On press, not on click: an iPad sends no click while another finger is on the screen.
+const onPress = (id, act) => {
+  $(id).addEventListener('pointerdown', e => {e.preventDefault(); act()});
+  $(id).addEventListener('click', e => {if (e.detail === 0) act()}); // keyboard
+};
+onPress('clip', reload);
+onPress('switchBtn', switchGun);
+onPress('aimBtn', () => {if (S.playing && !S.down) setZoom(!S.aiming)});
+onPress('bombBtn', throwBomb);
+onPress('smokeBtn', useSmoke);
+
+// ===== The device is the view, and your steps are the walk =====
+// (the app does both with ARKit; a web page only gets the turn of the device and its shakes)
+const STEP = {length:0.6, speed:1.5, up:0.8, down:-0.4, minGap:0.28, maxGap:0.95, smooth:0.06, maxTurn:150};
+const motion = {on:false, q:new THREE.Quaternion(), turn:new THREE.Quaternion(), recenter:true, waiting:null, steps:0};
+const toCamera = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), UP = new THREE.Vector3(0, 1, 0), OUT = new THREE.Vector3(0, 0, 1);
+function heading(q){
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  // Held flat, "ahead" is where the top of the screen points.
+  if (Math.abs(f.y) > 0.9){const top = UP.clone().applyQuaternion(q); f.copy(f.y < 0 ? top : top.negate())}
+  return Math.atan2(-f.x, -f.z);
+}
+addEventListener('deviceorientation', e => {
+  if (e.alpha === null || e.beta === null || e.gamma === null) return;
+  const rad = Math.PI / 180, side = typeof window.orientation === 'number' ? window.orientation : (screen.orientation ? screen.orientation.angle : 0);
+  motion.q.setFromEuler(new THREE.Euler(e.beta * rad, e.alpha * rad, -e.gamma * rad, 'YXZ')).multiply(toCamera)
+    .multiply(new THREE.Quaternion().setFromAxisAngle(OUT, -side * rad));
+  motion.on = true;
+  if (motion.recenter){motion.recenter = false; motion.turn.setFromAxisAngle(UP, -heading(motion.q))}
+  if (motion.waiting) motion.waiting();
+});
+// A step is one rise and fall of the body. One alone can be a jolt, so walking starts at the second.
+const walk = {v:0, high:false, at:-10, counted:false, last:null};
+addEventListener('devicemotion', e => {
+  const a = e.acceleration, g = e.accelerationIncludingGravity, r = e.rotationRate;
+  if (!a || !g || a.x === null || g.x === null) return;
+  const t = e.timeStamp / 1000, dt = walk.last === null ? 0 : Math.min(0.1, Math.max(0, t - walk.last)); walk.last = t;
+  const down = [g.x - a.x, g.y - a.y, g.z - a.z], n = Math.hypot(...down);
+  if (n < 1) return;
+  const vertical = (a.x * down[0] + a.y * down[1] + a.z * down[2]) / n;
+  walk.v += (vertical - walk.v) * (1 - Math.exp(-dt / STEP.smooth));
+  if (walk.v < STEP.down) walk.high = false;
+  if (walk.high || walk.v < STEP.up) return;
+  walk.high = true;
+  if (r && Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) > STEP.maxTurn) return; // swinging round to aim
+  const gap = t - walk.at;
+  if (gap < STEP.minGap) return;
+  walk.at = t;
+  if (gap > STEP.maxGap){walk.counted = false; return}
+  const steps = walk.counted ? 1 : 2; walk.counted = true; motion.steps += steps;
+  if (S.playing) S.stride = Math.min(S.stride + STEP.length * steps, STEP.length * 2.5);
+});
+async function askMotion(){
+  const asks = [self.DeviceOrientationEvent, self.DeviceMotionEvent].filter(k => k && k.requestPermission).map(k => k.requestPermission());
+  asks.forEach(a => a.catch(() => {}));
+  if (!matchMedia('(pointer:coarse)').matches) return 'ok'; // a computer plays with mouse and keys
+  try {if ((await Promise.all(asks)).some(x => x !== 'granted')) return 'denied'} catch (_) {return 'denied'}
+  if (motion.on) return 'ok';
+  return new Promise(done => {
+    const late = setTimeout(() => {motion.waiting = null; done('none')}, 1500);
+    motion.waiting = () => {clearTimeout(late); motion.waiting = null; done('ok')};
+  });
+}
+async function begin(){
+  const answer = await askMotion();
+  $('start').style.display = 'none'; $('over').style.display = 'none';
+  if (answer !== 'ok'){
+    $('noMotionText').textContent = answer === 'denied' ? 'اللعب بحركة الجهاز وخطواتك. سكّر الصفحة وافتحها من جديد، واضغط سماح إذا سألك.' : 'ما وصلتنا حركة الجهاز. افتح الرابط من سفاري مباشرة، مو من داخل تطبيق ثاني.';
+    $('noMotion').style.display = 'grid'; return;
+  }
+  $('noMotion').style.display = 'none';
+  reset(); S.playing = true; motion.recenter = true;
+  nextWave();
+}
+['go', 'again', 'retry'].forEach(id => $(id).addEventListener('click', begin));
+
+// ===== Screen pieces =====
+let shown = {};
+function setText(id, v){if (shown[id] !== v){shown[id] = v; $(id).textContent = v}}
+function drawHud(){
+  const p = S.pouch;
+  setText('energy', String(Math.round(S.energy)));
+  $('energyBar').style.width = S.energy + '%';
+  $('energyBar').style.background = S.energy <= 40 ? 'var(--red)' : 'var(--green)';
+  const s = Math.max(0, Math.ceil(S.time)); setText('time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+  setText('wave', String(Math.max(1, S.wave))); setText('score', String(S.score));
+  setText('gunName', p.m.name); setText('inClip', String(p.inClip)); setText('clipSize', '/' + p.m.clip);
+  const low = p.inClip === 0 || p.low;
+  $('inClip').style.color = low ? 'var(--red)' : '';
+  const fill = $('clipFill');
+  fill.style.width = (p.reloading ? p.progress : p.inClip / p.m.clip) * 100 + '%';
+  fill.style.background = p.reloading ? 'var(--gold)' : low ? 'var(--red)' : 'var(--accent)';
+  const mags = Array.from({length:MAX_SPARES}, (_, i) => `<u class="${i < p.spares ? 'on' : ''}"></u>`).join('') +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" style="transform:rotate(${p.reloading ? 360 * p.progress : 0}deg);color:${p.canReload ? 'var(--ink)' : 'var(--muted)'}"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg>`;
+  if (shown.mags !== mags){shown.mags = mags; $('mags').innerHTML = mags}
+  setText('clipAct', p.reloading ? 'يعبّي…' : p.out ? 'خلصت الطلقات' : 'تعبئة');
+  $('clipAct').style.color = p.out ? 'var(--red)' : '';
+  setText('bombs', String(S.bombs)); setText('smokes', String(S.smokes));
+  $('bombBtn').classList.toggle('off', S.bombs <= 0); $('smokeBtn').classList.toggle('off', S.smokes <= 0);
+  fire.classList.toggle('held', S.holding); fire.classList.toggle('off', S.down || p.out);
+  $('down').style.display = S.down ? 'flex' : 'none';
+  if (S.down) setText('downText', `ترجع للعب بعد ${Math.ceil(S.downLeft)} ث`);
+  $('haze').style.opacity = S.smoke > 0 ? 1 : 0;
+  // Out of ammo: an arrow to the nearest magazine.
+  const g = $('guide');
+  if (S.playing && p.out && S.stowed.out && clips.length){
+    const here = camera.position, n = clips.reduce((m, c) => Math.hypot(c.pos.x - here.x, c.pos.z - here.z) < Math.hypot(m.pos.x - here.x, m.pos.z - here.z) ? c : m);
+    const f = V(); camera.getWorldDirection(f);
+    const bearing = Math.atan2(n.pos.x - here.x, -(n.pos.z - here.z)) - Math.atan2(f.x, -f.z);
+    g.style.display = 'flex';
+    $('guideArrow').style.transform = `rotate(${bearing}rad)`;
+    setText('guideDist', `${Math.hypot(n.pos.x - here.x, n.pos.z - here.z).toFixed(1)} م`);
+  } else g.style.display = 'none';
+}
+
+// ===== Frame loop =====
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (S.playing){
+    S.clock += dt; S.time -= dt;
+    if (motion.on){camera.quaternion.copy(motion.turn).multiply(motion.q); S.yaw = heading(camera.quaternion)}
+    else camera.rotation.set(S.pitch, S.yaw, 0);
+    // Steps carry you where you look; on a computer, the keys.
+    const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    const kz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    const stride = Math.min(S.stride, STEP.speed * dt); S.stride -= stride;
+    const side = kx * 1.3 * dt, back = kz * 1.3 * dt - stride;
+    if (side || back){
+      const sin = Math.sin(S.yaw), cos = Math.cos(S.yaw), p = camera.position;
+      p.x += side * cos + back * sin; p.z += back * cos - side * sin;
+      crates.forEach(c => pushOut(p, c.pos.x, c.pos.z, c.r + 0.2)); furniture.forEach(f => pushOut(p, f.x, f.z, f.r + 0.1)); clampRoom(p, 0.3);
+    }
+    camera.updateMatrixWorld();
+    if (S.pouch.reloading && S.pouch.advance(dt)) S.lowWarned = false;
+    if (S.holding && S.pouch.m.auto) fireLaser();
+    if (S.down){S.downLeft -= dt; if (S.downLeft <= 0){S.down = false; S.energy = T.energy; S.shield = T.shieldTime; S.bombs = T.bombs; S.smokes = T.smokes; S.pouch.refill(); S.stowed.refill(); S.lowWarned = false; say('رجعت للعب!')}}
+    if (S.shield > 0) S.shield -= dt;
+    if (S.smoke > 0) S.smoke -= dt;
+    playBots(dt); playClips(dt);
+    if (S.time <= 0) finish();
+  } else if (motion.on) camera.quaternion.copy(motion.turn).multiply(motion.q);
+  else camera.rotation.set(S.pitch, S.yaw += dt * 0.08, 0);
+  for (let i = beams.length - 1; i >= 0; i--){if ((beams[i].life -= dt) <= 0){scene.remove(beams[i].m); beams[i].m.geometry.dispose(); beams.splice(i, 1)}}
+  for (let i = bursts.length - 1; i >= 0; i--){const b = bursts[i]; b.life -= dt; b.v.y -= 3 * dt; b.m.position.add(b.v.clone().multiplyScalar(dt)); if (b.life <= 0){scene.remove(b.m); bursts.splice(i, 1)}}
+  for (let i = splats.length - 1; i >= 0; i--){
+    const s = splats[i]; s.t += dt / 0.6;
+    s.ball.position.lerpVectors(s.from, s.to, Math.min(1, s.t)); s.ball.position.y += Math.sin(Math.min(1, s.t) * Math.PI) * 0.5;
+    if (s.t >= 1){
+      scene.remove(s.ball); splats.splice(i, 1);
+      burst(s.to.clone().setY(0.3), [0xd8697a, 0xe8b84a, 0x4aa3df, 0x5dbb8a], 30, 0.9);
+      // Robots in the splash can't see to shoot for a moment.
+      bots.forEach(b => {if (!b.out && b.group.position.distanceTo(s.to.clone().setY(0)) < T.splatRadius) b.blind = 3});
+    }
+  }
+  const glow = $('glow'); const go = Math.max(0, (parseFloat(glow.style.opacity) || 0) - dt * 2.5); glow.style.opacity = go;
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').classList.remove('on');
+  updateBlaster(dt);
+  drawHud();
+  renderer.render(scene, camera);
+}
+function loop(now){frame(now); requestAnimationFrame(loop)}
+// For testing without a visible screen: move the game on by n frames.
+window.trial = {PLACE, S, camera, motion, walk, STEP, get bots(){return bots}, get clips(){return clips}};
+window.trialStep = n => {for (let i = 0; i < n; i++) frame(last + 1000 / 60)};
+function finish(){
+  S.playing = false; S.holding = false; setZoom(false);
+  $('finalScore').textContent = S.score;
+  $('finalText').textContent = S.score > S.robotsScore ? `فزت على الروبوتات (${S.robotsScore})` : `الروبوتات فازت (${S.robotsScore})`;
+  $('over').style.display = 'grid';
+}
+reset(); resize(); requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
